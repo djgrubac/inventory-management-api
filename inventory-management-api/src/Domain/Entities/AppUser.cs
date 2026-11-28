@@ -1,7 +1,6 @@
 namespace Inventory_Management.Domain.Entities;
 
-// An Auth0 account that has opened the app at least once. Named AppUser so it doesn't
-// clash with Identity's ApplicationUser.
+// An Auth0 account that has opened the app at least once.
 public class AppUser : BaseAuditableEntity
 {
     // The Auth0 "sub" claim, e.g. "auth0|6720ab...".

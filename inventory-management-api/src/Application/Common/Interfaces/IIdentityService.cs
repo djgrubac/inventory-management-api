@@ -1,7 +1,7 @@
-﻿using Inventory_Management.Application.Common.Models;
+﻿namespace Inventory_Management.Application.Common.Interfaces;
 
-namespace Inventory_Management.Application.Common.Interfaces;
-
+// Who the caller is and what they may do, for the MediatR pipeline behaviours.
+// Users sign up and sign in through Auth0, so there is no create or delete here.
 public interface IIdentityService
 {
     Task<string?> GetUserNameAsync(string userId);
@@ -9,8 +9,4 @@ public interface IIdentityService
     Task<bool> IsInRoleAsync(string userId, string role);
 
     Task<bool> AuthorizeAsync(string userId, string policyName);
-
-    Task<(Result Result, string UserId)> CreateUserAsync(string userName, string password);
-
-    Task<Result> DeleteUserAsync(string userId);
 }

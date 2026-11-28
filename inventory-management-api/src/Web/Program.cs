@@ -1,5 +1,4 @@
 using CleanArchitecture.Infrastructure.Data;
-using Inventory_Management.Infrastructure.Identity;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -73,5 +72,4 @@ app.UseCors("WebApp");
 app.UseAuthentication();
 app.UseAuthorization(); //  Add authorization if required
 app.MapControllers(); // In case you have other controller-based routes
-app.MapIdentityApi<ApplicationUser>().WithTags("Authentication");
 app.Run();
