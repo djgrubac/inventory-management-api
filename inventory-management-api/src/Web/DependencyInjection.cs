@@ -2,7 +2,6 @@
 using Inventory_Management.Application.Common.Interfaces;
 using Inventory_Management.Infrastructure.Data;
 using Inventory_Management.Web.Services;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection.Users;
@@ -19,6 +18,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUser, CurrentUser>();
         services.AddScoped<ICurrentUserAccess, CurrentUserAccess>();
+        services.AddScoped<IIdentityService, IdentityService>();
 
         services.AddHttpContextAccessor();
 
@@ -52,30 +52,19 @@ public static class DependencyInjection
         Guard.Against.NullOrEmpty(domain, message: "Configuration 'Auth0:Domain' not found.");
         Guard.Against.NullOrEmpty(audience, message: "Configuration 'Auth0:Audience' not found.");
 
-        // Replaces Identity's default scheme, so [Authorize(Roles = ...)] accepts both Auth0 and Identity logins.
-        services.AddAuthentication(Auth0Defaults.Auth0OrIdentityScheme)
+        // Auth0 is the only login, so its JWT bearer scheme is the default for every [Authorize].
+        services.AddAuthentication(Auth0Defaults.AuthenticationScheme)
             .AddJwtBearer(Auth0Defaults.AuthenticationScheme, options =>
             {
                 options.Authority = $"https://{domain}/";
                 options.Audience = audience;
                 options.TokenValidationParameters.RoleClaimType = Auth0Defaults.RoleClaimType;
                 options.Events = new JwtBearerEvents { OnTokenValidated = ApplyRoleFromDatabase };
-            })
-            .AddPolicyScheme(Auth0Defaults.Auth0OrIdentityScheme, null, options =>
-                options.ForwardDefaultSelector = context =>
-                {
-                    // Auth0 access tokens are JWTs (three dot-separated parts); Identity bearer tokens are opaque.
-                    var header = context.Request.Headers.Authorization.ToString();
-                    return header.StartsWith("Bearer ") && header.Count(c => c == '.') == 2
-                        ? Auth0Defaults.AuthenticationScheme
-                        : IdentityConstants.BearerScheme;
-                });
+            });
 
         // Any Auth0 login, with or without a role: for endpoints a new user needs, like /api/users/me.
         services.AddAuthorization(options =>
-            options.AddPolicy(Auth0Defaults.UserPolicy, policy => policy
-                .AddAuthenticationSchemes(Auth0Defaults.AuthenticationScheme)
-                .RequireAuthenticatedUser()));
+            options.AddPolicy(Auth0Defaults.UserPolicy, policy => policy.RequireAuthenticatedUser()));
 
         services.Configure<UsersOptions>(configuration.GetSection(UsersOptions.SectionName));
 

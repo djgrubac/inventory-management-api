@@ -4,10 +4,8 @@
     using Inventory_Management.Infrastructure.Data;
     using Inventory_Management.Infrastructure.Data.Interceptors;
     using Inventory_Management.Infrastructure.Email;
-    using Inventory_Management.Infrastructure.Identity;
     using Inventory_Management.Infrastructure.Repositories;
     using InventoryManagement.Core.Interfaces;
-    using Microsoft.AspNetCore.Identity;
     using Microsoft.EntityFrameworkCore;
     using Microsoft.EntityFrameworkCore.Diagnostics;
     using Microsoft.Extensions.Configuration;
@@ -24,11 +22,6 @@
 
             services.AddScoped<ISaveChangesInterceptor, AuditableEntityInterceptor>();
             services.AddScoped<ISaveChangesInterceptor, DispatchDomainEventsInterceptor>();
-        
-            services.AddIdentityApiEndpoints<ApplicationUser>()
-                .AddRoles<IdentityRole>()
-                .AddEntityFrameworkStores<ApplicationDbContext>()
-                .AddDefaultTokenProviders();
 
             // Updated PostgreSQL configuration
             services.AddDbContext<ApplicationDbContext>((sp, options) =>
@@ -46,7 +39,6 @@
             services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<ApplicationDbContext>());
             services.AddScoped<ApplicationDbContextInitialiser>();
             services.AddSingleton(TimeProvider.System);
-            services.AddTransient<IIdentityService, IdentityService>();
 
             services.AddAuthorization(options =>
                 options.AddPolicy(Policies.CanPurge, policy => policy.RequireRole(Roles.Administrator)));
