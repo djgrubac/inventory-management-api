@@ -1,0 +1,98 @@
+using Inventory_Management.Application.Common.Interfaces;
+using Inventory_Management.Infrastructure.Data;
+using Microsoft.Extensions.DependencyInjection.Order.Commands.ChangeStatus;
+using ValidationException = Inventory_Management.Application.Common.Exceptions.ValidationException;
+
+namespace Inventory_Management.Application.IntegrationTests.Ledger;
+
+// Completing orders end to end: real repositories, the real ledger and SQLite.
+public class CompleteOrderTests : IntegrationTestBase
+{
+    private Product _hammer = null!, _saw = null!;
+    private Warehouse _main = null!;
+
+    [SetUp]
+    public async Task SeedCatalog()
+    {
+        var tools = TestData.Category();
+        _hammer = TestData.Product(tools, "Hammer");
+        _saw = TestData.Product(tools, "Saw");
+        _main = TestData.Warehouse("Main");
+        await SeedAsync(_hammer, _saw, _main);
+    }
+
+    [Test]
+    public async Task CompleteOutgoing_SecondLineShort_SavesNothing()
+    {
+        await CompleteAsync(TestData.Order(_main, OrderType.Incoming, OrderStatus.Pending, null, (_hammer, 10), (_saw, 3)));
+        var outgoing = TestData.Order(_main, OrderType.Outgoing, OrderStatus.Pending, null, (_hammer, 2), (_saw, 9));
+        await SeedAsync(outgoing);
+
+        var act = () => Complete(outgoing.Uid);
+
+        (await act.Should().ThrowAsync<ValidationException>())
+            .Which.Errors.Values.SelectMany(m => m).Should().Contain("Insufficient stock for Saw: 3 available, 9 required.");
+        var check = CreateContext();
+        (await QuantitiesAsync(check)).Should().BeEquivalentTo(new Dictionary<string, int> { ["Hammer"] = 10, ["Saw"] = 3 });
+        (await check.StockMovements.CountAsync()).Should().Be(2);
+        (await check.Orders.SingleAsync(o => o.Uid == outgoing.Uid)).Status.Should().Be(OrderStatus.Pending);
+    }
+
+    [Test]
+    public async Task CompleteIncomingThenOutgoing_StocksEqualSumOfMovements()
+    {
+        var incoming = TestData.Order(_main, OrderType.Incoming, OrderStatus.Pending, null, (_hammer, 10), (_saw, 3));
+        await CompleteAsync(incoming);
+        var outgoing = TestData.Order(_main, OrderType.Outgoing, OrderStatus.Pending, null, (_hammer, 4));
+        await CompleteAsync(outgoing);
+
+        var check = CreateContext();
+        (await QuantitiesAsync(check)).Should().BeEquivalentTo(new Dictionary<string, int> { ["Hammer"] = 6, ["Saw"] = 3 });
+        var sums = await check.StockMovements.GroupBy(m => m.ProductId).Select(g => new { g.Key, Sum = g.Sum(m => m.Quantity) }).ToListAsync();
+        sums.Should().BeEquivalentTo(new[] { new { Key = _hammer.Id, Sum = 6 }, new { Key = _saw.Id, Sum = 3 } });
+        var hammerMoves = await check.StockMovements.Where(m => m.ProductId == _hammer.Id).OrderBy(m => m.Sequence).ToListAsync();
+        hammerMoves.Select(m => (m.Type, m.Quantity, m.BalanceAfter, m.OrderId)).Should().Equal(
+            (StockMovementType.Receipt, 10, 10, (int?)incoming.Id),
+            (StockMovementType.Dispatch, -4, 6, (int?)outgoing.Id));
+    }
+
+    // A double-clicked Complete: both requests read the order as Pending.
+    [Test]
+    public async Task CompletingTheSameOrderTwiceConcurrently_AppliesStockOnce()
+    {
+        var incoming = TestData.Order(_main, OrderType.Incoming, OrderStatus.Pending, null, (_hammer, 5));
+        await SeedAsync(incoming);
+        var context = CreateContext();
+        var ledger = new InterleavingLedger(Ledger(context), () => Complete(incoming.Uid));
+        var handler = new ChangeOrderStatusCommandHandler(new OrderRepository(context), ledger, TestAccess.Administrator());
+
+        var act = () => handler.Handle(new ChangeOrderStatusCommand(incoming.Uid, OrderStatus.Completed), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<ValidationException>())
+            .Which.Errors.Values.SelectMany(m => m).Should().Contain("A Completed order cannot be changed.");
+        var check = CreateContext();
+        (await QuantitiesAsync(check)).Should().BeEquivalentTo(new Dictionary<string, int> { ["Hammer"] = 5 });
+        (await check.StockMovements.CountAsync()).Should().Be(1);
+    }
+
+    private async Task CompleteAsync(Order order)
+    {
+        await SeedAsync(order);
+        await Complete(order.Uid);
+    }
+
+    // One request: its own context, repository, ledger and handler.
+    private Task Complete(Guid orderUid)
+    {
+        var context = CreateContext();
+        var handler = new ChangeOrderStatusCommandHandler(new OrderRepository(context), Ledger(context), TestAccess.Administrator());
+        return handler.Handle(new ChangeOrderStatusCommand(orderUid, OrderStatus.Completed), CancellationToken.None);
+    }
+
+    private static IStockLedger Ledger(ApplicationDbContext context) =>
+        new StockLedger(context, new TestUser("auth0|tester"), new FixedTimeProvider(TestData.BaseTime));
+
+    private static async Task<Dictionary<string, int>> QuantitiesAsync(ApplicationDbContext context) =>
+        (await context.Stocks.Select(s => new { s.Product.Name, s.Quantity }).ToListAsync())
+            .ToDictionary(s => s.Name!, s => s.Quantity);
+}

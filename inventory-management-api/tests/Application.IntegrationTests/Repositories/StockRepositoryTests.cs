@@ -60,36 +60,6 @@ public class StockRepositoryTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task AddAsync_PersistsStock()
-    {
-        var product = TestData.Product(TestData.Category());
-        var warehouse = TestData.Warehouse();
-        await SeedAsync(product, warehouse);
-
-        await new StockRepository(CreateContext()).AddAsync(
-            new Stock { ProductId = product.Id, WarehouseId = warehouse.Id, Quantity = 3 });
-
-        var loaded = await new StockRepository(CreateContext()).GetAsync(warehouse.Uid, product.Uid);
-        loaded!.Quantity.Should().Be(3);
-    }
-
-    [Test]
-    public async Task UpdateAsync_PersistsQuantity()
-    {
-        var product = TestData.Product(TestData.Category());
-        var warehouse = TestData.Warehouse();
-        await SeedAsync(TestData.Stock(product, warehouse, 3));
-        var repository = new StockRepository(CreateContext());
-        var stock = (await repository.GetAsync(warehouse.Uid, product.Uid))!;
-
-        stock.Quantity = 8;
-        await repository.UpdateAsync(stock);
-
-        var loaded = await new StockRepository(CreateContext()).GetAsync(warehouse.Uid, product.Uid);
-        loaded!.Quantity.Should().Be(8);
-    }
-
-    [Test]
     public async Task Query_IncludesProductAndWarehouse()
     {
         var product = TestData.Product(TestData.Category(), "Hammer");

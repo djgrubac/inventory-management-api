@@ -122,7 +122,7 @@ public class OrderRepositoryTests : IntegrationTestBase
     [Test]
     public async Task UpdateAsync_ItemRemoved_DeletesOrderItemRow()
     {
-        // Mirrors OrderService.RemoveItemAsync: load, remove from Items, Update.
+        // Mirrors the remove-item command: load, remove from Items, Update.
         var order = TestData.Order(_north, items: new[] { (_hammer, 1), (_saw, 1) });
         await SeedAsync(order);
         var repository = new OrderRepository(CreateContext());

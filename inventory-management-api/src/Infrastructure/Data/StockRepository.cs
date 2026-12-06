@@ -52,16 +52,4 @@ public class StockRepository : IStockRepository
     //     return await _context.Products
     //         .FirstOrDefaultAsync(p => p.Uid == productUid, cancellationToken);
     // }
-
-    public async Task AddAsync(Stock stock)
-    {
-        await _context.Stocks.AddAsync(stock);
-        await _context.SaveChangesAsync();
-    }
-
-    public async Task UpdateAsync(Stock stock)
-    {
-        _context.Stocks.Update(stock);
-        await _context.SaveChangesAsync();
-    }
 }
