@@ -21,6 +21,7 @@ public class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Warehouse)
+            .Include(o => o.DestinationWarehouse)
             .Include(o => o.Items)
             .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(o => o.Uid == uid);
@@ -31,6 +32,7 @@ public class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Warehouse)
+            .Include(o => o.DestinationWarehouse)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(o => o.Id == id);
@@ -40,6 +42,7 @@ public class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Warehouse)
+            .Include(o => o.DestinationWarehouse)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
             .ToListAsync();
@@ -49,9 +52,11 @@ public class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Warehouse)
+            .Include(o => o.DestinationWarehouse)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
-            .Where(o => o.Warehouse.Uid == warehouseUid)
+            .Where(o => o.Warehouse.Uid == warehouseUid ||
+                        (o.DestinationWarehouse != null && o.DestinationWarehouse.Uid == warehouseUid))
             .ToListAsync();
     }
 

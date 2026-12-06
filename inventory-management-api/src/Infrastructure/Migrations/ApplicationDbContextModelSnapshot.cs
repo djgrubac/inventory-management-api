@@ -159,6 +159,9 @@ namespace Inventory_Management.Infrastructure.Migrations
                     b.Property<string>("CreatedBy")
                         .HasColumnType("citext");
 
+                    b.Property<int?>("DestinationWarehouseId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("LastModified")
                         .HasColumnType("timestamp with time zone");
 
@@ -181,6 +184,8 @@ namespace Inventory_Management.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DestinationWarehouseId");
 
                     b.HasIndex("WarehouseId");
 
@@ -477,11 +482,18 @@ namespace Inventory_Management.Infrastructure.Migrations
 
             modelBuilder.Entity("Inventory_Management.Domain.Entities.Order", b =>
                 {
+                    b.HasOne("Inventory_Management.Domain.Entities.Warehouse", "DestinationWarehouse")
+                        .WithMany()
+                        .HasForeignKey("DestinationWarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Inventory_Management.Domain.Entities.Warehouse", "Warehouse")
                         .WithMany()
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("DestinationWarehouse");
 
                     b.Navigation("Warehouse");
                 });

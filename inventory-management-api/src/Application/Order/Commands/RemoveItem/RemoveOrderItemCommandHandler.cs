@@ -21,7 +21,7 @@ public class RemoveOrderItemCommandHandler : IRequestHandler<RemoveOrderItemComm
         // Validate order exists
         var order = await _orderRepository.GetByUidAsync(request.OrderUid)
                     ?? throw new NotFoundException(request.OrderUid.ToString(), "Order");
-        _access.EnsureCanWrite(order.WarehouseId, request.OrderUid.ToString(), "Order");
+        _access.EnsureCanWriteOrder(order);
 
         // Prevent modification of completed or cancelled orders
         if (order.Status == OrderStatus.Completed || order.Status == OrderStatus.Cancelled)

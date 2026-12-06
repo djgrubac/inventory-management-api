@@ -10,6 +10,8 @@ public class OrderDTO
     public required OrderStatus Status { get; init; }
     public required OrderType Type { get; init; }
     public required WarehouseDTO Warehouse { get; init; }
+    // Transfers only; null for incoming and outgoing orders.
+    public WarehouseDTO? DestinationWarehouse { get; init; }
     public required decimal TotalPrice { get; init; }
     public required List<OrderItemDTO> Items { get; init; }
     public required DateTimeOffset Created { get; init; }
@@ -30,6 +32,14 @@ public class OrderDTO
                     Company = entity.Warehouse.Company,
                     Address = entity.Warehouse.Address,
                     ContactPerson = entity.Warehouse.ContactPerson
+                },
+                DestinationWarehouse = entity.DestinationWarehouse == null ? null : new WarehouseDTO
+                {
+                    Uid = entity.DestinationWarehouse.Uid,
+                    Name = entity.DestinationWarehouse.Name ?? string.Empty,
+                    Company = entity.DestinationWarehouse.Company,
+                    Address = entity.DestinationWarehouse.Address,
+                    ContactPerson = entity.DestinationWarehouse.ContactPerson
                 },
                 TotalPrice = entity.TotalPrice,
                 Items = entity.Items.Select(i => new OrderItemDTO

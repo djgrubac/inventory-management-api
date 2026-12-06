@@ -28,7 +28,7 @@ public class AddOrderItemCommandHandler : IRequestHandler<AddOrderItemCommand>
         // Validate order exists
         var order = await _orderRepository.GetByUidAsync(request.OrderUid)
                     ?? throw new NotFoundException(request.OrderUid.ToString(), "Order");
-        _access.EnsureCanWrite(order.WarehouseId, request.OrderUid.ToString(), "Order");
+        _access.EnsureCanWriteOrder(order);
 
         // Only pending orders can be edited
         if (order.Status != OrderStatus.Pending)

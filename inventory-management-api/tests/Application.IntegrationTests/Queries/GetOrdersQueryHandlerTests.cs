@@ -1,5 +1,6 @@
 using Inventory_Management.Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection.Order.Queries.GetCollection;
+using Microsoft.Extensions.DependencyInjection.Order.Queries.GetSingle;
 
 namespace Inventory_Management.Application.IntegrationTests.Queries;
 
@@ -177,6 +178,101 @@ public class GetOrdersQueryHandlerTests : IntegrationTestBase
 
         result.Orders.Should().BeEmpty();
         result.TotalCount.Should().Be(0);
+    }
+
+    [Test]
+    public async Task Handle_WarehouseFilterOnDestination_ReturnsTransfer()
+    {
+        var (east, transfer) = await SeedTransferSouthToEastAsync();
+
+        var result = await Handle(new GetOrdersQuery { WarehouseUid = east.Uid });
+
+        Uids(result).Should().Equal(transfer.Uid);
+    }
+
+    [Test]
+    public async Task Handle_StaffWithReadOnDestinationOnly_SeesTransferWithSourceName()
+    {
+        var (east, transfer) = await SeedTransferSouthToEastAsync();
+
+        var result = await Handle(new GetOrdersQuery(), TestAccess.Staff(5, (east.Id, WarehousePermission.Read)));
+
+        var order = result.Orders!.Should().ContainSingle().Subject;
+        order.Uid.Should().Be(transfer.Uid);
+        order.Type.Should().Be(OrderType.Transfer);
+        order.Warehouse.Name.Should().Be("South");
+        order.DestinationWarehouse!.Name.Should().Be("East");
+    }
+
+    [Test]
+    public async Task Handle_StaffWhoCanReadNeitherWarehouse_DoesNotSeeTransfer()
+    {
+        var (_, transfer) = await SeedTransferSouthToEastAsync();
+
+        var result = await Handle(new GetOrdersQuery(), TestAccess.Staff(5, (_north.Id, WarehousePermission.Write)));
+
+        Uids(result).Should().NotContain(transfer.Uid);
+    }
+
+    [Test]
+    public async Task Handle_IncomingOrder_HasNoDestination()
+    {
+        var result = await Handle(new GetOrdersQuery { Type = OrderType.Incoming });
+
+        result.Orders!.Should().OnlyContain(o => o.DestinationWarehouse == null);
+    }
+
+    [Test]
+    public async Task GetOrderByUid_TransferReadableFromDestinationOnly_IsReturned()
+    {
+        var (east, transfer) = await SeedTransferSouthToEastAsync();
+
+        var order = await new GetOrderByUidQueryHandler(new OrderRepository(CreateContext()), TestAccess.Staff(5, (east.Id, WarehousePermission.Read)))
+            .Handle(new GetOrderByUidQuery(transfer.Uid), CancellationToken.None);
+
+        order!.DestinationWarehouse!.Uid.Should().Be(east.Uid);
+        order.Warehouse.Uid.Should().Be(_south.Uid);
+    }
+
+    [Test]
+    public async Task GetOrderByUid_UserWhoCanReadNeitherWarehouse_ReturnsNull()
+    {
+        var (_, transfer) = await SeedTransferSouthToEastAsync();
+
+        var order = await new GetOrderByUidQueryHandler(new OrderRepository(CreateContext()), TestAccess.Staff(5, (_north.Id, WarehousePermission.Write)))
+            .Handle(new GetOrderByUidQuery(transfer.Uid), CancellationToken.None);
+
+        order.Should().BeNull();
+    }
+
+    [Test]
+    public async Task GetOrdersByWarehouse_Destination_ReturnsTransferToItsReader()
+    {
+        var (east, transfer) = await SeedTransferSouthToEastAsync();
+
+        var orders = await new GetOrdersByWarehouseQueryHandler(new OrderRepository(CreateContext()), TestAccess.Staff(5, (east.Id, WarehousePermission.Read)))
+            .Handle(new GetOrdersByWarehouseQuery(east.Uid), CancellationToken.None);
+
+        orders.Select(o => o.Uid).Should().Equal(transfer.Uid);
+    }
+
+    [Test]
+    public async Task GetOrderItems_TransferReadableFromDestinationOnly_ReturnsItems()
+    {
+        var (east, transfer) = await SeedTransferSouthToEastAsync();
+
+        var items = await new GetOrderItemsByOrderUidQueryHandler(new OrderRepository(CreateContext()), TestAccess.Staff(5, (east.Id, WarehousePermission.Read)))
+            .Handle(new GetOrderItemsByOrderUidQuery(transfer.Uid), CancellationToken.None);
+
+        items.Should().ContainSingle().Which.Quantity.Should().Be(6);
+    }
+
+    private async Task<(Warehouse East, Order Transfer)> SeedTransferSouthToEastAsync()
+    {
+        var east = TestData.Warehouse("East", "Initech");
+        var transfer = TestData.Transfer(_south, east, OrderStatus.Pending, At(6), (_hammer, 6));
+        await SeedAsync(transfer);
+        return (east, transfer);
     }
 
     private async Task<GetOrdersResult> Handle(GetOrdersQuery query, TestAccess? access = null) =>

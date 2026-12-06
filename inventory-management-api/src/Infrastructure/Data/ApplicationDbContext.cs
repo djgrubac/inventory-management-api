@@ -64,6 +64,13 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .HasForeignKey(s => s.ProductId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // A transfer's destination: a warehouse with orders pointing at it can't be deleted.
+        builder.Entity<Order>()
+            .HasOne(o => o.DestinationWarehouse)
+            .WithMany()
+            .HasForeignKey(o => o.DestinationWarehouseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.Entity<StockMovement>(entity =>
         {
             entity.ToTable("StockMovements");

@@ -18,7 +18,7 @@ public class GetOrderItemsByOrderUidQueryHandler : IRequestHandler<GetOrderItems
     public async Task<IEnumerable<OrderItemDTO>> Handle(GetOrderItemsByOrderUidQuery request, CancellationToken cancellationToken)
     {
         var order = await _orderRepository.GetByUidAsync(request.OrderUid);
-        if (order == null || !_access.CanRead(order.WarehouseId))
+        if (order == null || !_access.CanReadOrder(order))
             return Enumerable.Empty<OrderItemDTO>();
 
         var projector = OrderItemDTO.Projection.Compile();

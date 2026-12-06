@@ -75,6 +75,43 @@ public class CompleteOrderTests : IntegrationTestBase
         (await check.StockMovements.CountAsync()).Should().Be(1);
     }
 
+    [Test]
+    public async Task CompleteTransfer_MovesStockBetweenWarehouses()
+    {
+        var east = TestData.Warehouse("East");
+        await CompleteAsync(TestData.Order(_main, OrderType.Incoming, OrderStatus.Pending, null, (_hammer, 10)));
+        var transfer = TestData.Transfer(_main, east, OrderStatus.Pending, null, (_hammer, 4));
+
+        await CompleteAsync(transfer);
+
+        var check = CreateContext();
+        (await QuantityAsync(check, _main, _hammer)).Should().Be(6);
+        (await QuantityAsync(check, east, _hammer)).Should().Be(4);
+        var moves = await check.StockMovements.Where(m => m.OrderId == transfer.Id).OrderBy(m => m.Id).ToListAsync();
+        moves.Select(m => (m.Type, m.WarehouseId, m.Quantity, m.BalanceAfter)).Should().Equal(
+            (StockMovementType.TransferOut, _main.Id, -4, 6),
+            (StockMovementType.TransferIn, east.Id, 4, 4));
+        (await check.Orders.SingleAsync(o => o.Id == transfer.Id)).Status.Should().Be(OrderStatus.Completed);
+    }
+
+    [Test]
+    public async Task CompleteTransfer_SourceShort_SavesNothing()
+    {
+        var east = TestData.Warehouse("East");
+        await CompleteAsync(TestData.Order(_main, OrderType.Incoming, OrderStatus.Pending, null, (_hammer, 10), (_saw, 2)));
+        var transfer = TestData.Transfer(_main, east, OrderStatus.Pending, null, (_hammer, 4), (_saw, 3));
+        await SeedAsync(transfer);
+
+        var act = () => Complete(transfer.Uid);
+
+        (await act.Should().ThrowAsync<ValidationException>())
+            .Which.Errors.Values.SelectMany(m => m).Should().Contain("Insufficient stock for Saw: 2 available, 3 required.");
+        var check = CreateContext();
+        (await QuantityAsync(check, _main, _hammer)).Should().Be(10);
+        (await check.Stocks.AnyAsync(s => s.WarehouseId == east.Id)).Should().BeFalse();
+        (await check.StockMovements.CountAsync(m => m.OrderId == transfer.Id)).Should().Be(0);
+    }
+
     private async Task CompleteAsync(Order order)
     {
         await SeedAsync(order);
@@ -95,4 +132,7 @@ public class CompleteOrderTests : IntegrationTestBase
     private static async Task<Dictionary<string, int>> QuantitiesAsync(ApplicationDbContext context) =>
         (await context.Stocks.Select(s => new { s.Product.Name, s.Quantity }).ToListAsync())
             .ToDictionary(s => s.Name!, s => s.Quantity);
+
+    private static async Task<int> QuantityAsync(ApplicationDbContext context, Warehouse warehouse, Product product) =>
+        (await context.Stocks.SingleAsync(s => s.WarehouseId == warehouse.Id && s.ProductId == product.Id)).Quantity;
 }

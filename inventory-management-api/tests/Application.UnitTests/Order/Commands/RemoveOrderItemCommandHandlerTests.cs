@@ -66,6 +66,24 @@ public class RemoveOrderItemCommandHandlerTests
         _orderRepository.Verify(r => r.UpdateAsync(It.IsAny<Entities.Order>()), Times.Never);
     }
 
+    [Test]
+    public async Task Handle_TransferWithReadOnlyDestination_ThrowsForbidden()
+    {
+        var product = new Entities.Product { Id = 10, Name = "Widget", Price = 1m };
+        var order = SetupOrder(OrderStatus.Pending, (product, 1));
+        order.Type = OrderType.Transfer;
+        order.WarehouseId = 7;
+        order.DestinationWarehouseId = 8;
+        var handler = new RemoveOrderItemCommandHandler(_orderRepository.Object,
+            TestAccess.Staff(5, (7, WarehousePermission.Write), (8, WarehousePermission.Read)));
+
+        var act = () => handler.Handle(new RemoveOrderItemCommand(order.Uid, product.Uid), CancellationToken.None);
+
+        await act.Should().ThrowAsync<Inventory_Management.Application.Common.Exceptions.ForbiddenAccessException>()
+            .WithMessage("You need write access to both warehouses of this transfer.");
+        order.Items.Should().HaveCount(1);
+    }
+
     private Entities.Order SetupOrder(OrderStatus status, params (Entities.Product Product, int Quantity)[] lines)
     {
         var order = new Entities.Order { Id = 1, Status = status };

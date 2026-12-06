@@ -19,7 +19,7 @@ public class GetOrderByUidQueryHandler : IRequestHandler<GetOrderByUidQuery, Ord
     {
         var order = await _orderRepository.GetByUidAsync(request.Uid);
         // An order in a warehouse the caller can't read looks the same as a missing one.
-        if (order == null || !_access.CanRead(order.WarehouseId))
+        if (order == null || !_access.CanReadOrder(order))
             return null;
 
         var projector = OrderDTO.Projection.Compile();

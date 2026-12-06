@@ -37,6 +37,10 @@ SELECT 'item quantity <= 0', count(*) FROM "OrderItems" WHERE "Quantity" <= 0
 UNION ALL
 SELECT 'unknown status / type', count(*) FROM "Orders" WHERE "Status" NOT IN (2, 3, 4) OR "Type" NOT IN (1, 2, 3)
 UNION ALL
+-- Transfers (type 3) and only transfers have a destination, and it differs from the source.
+SELECT 'transfer destination rule', count(*) FROM "Orders"
+ WHERE ("Type" = 3) <> ("DestinationWarehouseId" IS NOT NULL) OR "DestinationWarehouseId" = "WarehouseId"
+UNION ALL
 SELECT 'duplicate stock rows', count(*)
   FROM (SELECT 1 FROM "Stocks" GROUP BY "WarehouseId", "ProductId" HAVING count(*) > 1) x
 UNION ALL

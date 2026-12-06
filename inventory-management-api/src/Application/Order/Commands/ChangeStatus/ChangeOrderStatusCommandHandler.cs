@@ -31,7 +31,7 @@ public class ChangeOrderStatusCommandHandler : IRequestHandler<ChangeOrderStatus
         {
             var order = await _orderRepository.GetByUidAsync(request.OrderUid)
                 ?? throw new NotFoundException(request.OrderUid.ToString(), "Order");
-            _access.EnsureCanWrite(order.WarehouseId, request.OrderUid.ToString(), "Order");
+            _access.EnsureCanWriteOrder(order);
 
             // Completed and cancelled orders are terminal
             if (order.Status is OrderStatus.Completed or OrderStatus.Cancelled)
@@ -53,10 +53,21 @@ public class ChangeOrderStatusCommandHandler : IRequestHandler<ChangeOrderStatus
     {
         foreach (var item in order.Items)
         {
-            var posting = order.Type == OrderType.Incoming
-                ? new StockPosting(item.ProductId, order.WarehouseId, item.Quantity, StockMovementType.Receipt, order.Id)
-                : new StockPosting(item.ProductId, order.WarehouseId, -item.Quantity, StockMovementType.Dispatch, order.Id);
-            await _ledger.PostAsync(posting, ct);
+            switch (order.Type)
+            {
+                case OrderType.Incoming:
+                    await _ledger.PostAsync(new StockPosting(item.ProductId, order.WarehouseId, item.Quantity, StockMovementType.Receipt, order.Id), ct);
+                    break;
+                case OrderType.Outgoing:
+                    await _ledger.PostAsync(new StockPosting(item.ProductId, order.WarehouseId, -item.Quantity, StockMovementType.Dispatch, order.Id), ct);
+                    break;
+                case OrderType.Transfer:
+                    await _ledger.PostAsync(new StockPosting(item.ProductId, order.WarehouseId, -item.Quantity, StockMovementType.TransferOut, order.Id), ct);
+                    await _ledger.PostAsync(new StockPosting(item.ProductId, order.DestinationWarehouseId!.Value, item.Quantity, StockMovementType.TransferIn, order.Id), ct);
+                    break;
+                default:
+                    throw new InvalidOperationException($"Order type {order.Type} has no stock movements.");
+            }
         }
     }
 }

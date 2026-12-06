@@ -20,7 +20,7 @@ public class GetOrdersByWarehouseQueryHandler : IRequestHandler<GetOrdersByWareh
         var orders = await _orderRepository.GetByWarehouseUidAsync(request.WarehouseUid);
 
         var projector = OrderDTO.Projection.Compile();
-        return orders.Where(o => _access.CanRead(o.WarehouseId)).Select(projector);
+        return orders.Where(o => _access.CanReadOrder(o)).Select(projector);
     }
 }
 

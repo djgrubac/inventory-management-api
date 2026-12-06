@@ -15,6 +15,7 @@ public class ChangeOrderStatusCommandHandlerTests
     private Mock<IStockLedger> _ledger = null!;
     private List<StockPosting> _posted = null!;
     private Entities.Warehouse _warehouse = null!;
+    private Entities.Warehouse _destination = null!;
 
     [SetUp]
     public void Setup()
@@ -23,6 +24,7 @@ public class ChangeOrderStatusCommandHandlerTests
         _posted = new List<StockPosting>();
         _ledger = LedgerMock.Create(_posted);
         _warehouse = new Entities.Warehouse { Id = 7, Name = "Main" };
+        _destination = new Entities.Warehouse { Id = 8, Name = "East" };
     }
 
     [Test]
@@ -111,6 +113,34 @@ public class ChangeOrderStatusCommandHandlerTests
         order.Status.Should().Be(OrderStatus.Pending);
     }
 
+    [Test]
+    public async Task CompleteTransfer_PostsOutAndInPerLine()
+    {
+        var order = SetupTransfer((CreateProduct(1), 4), (CreateProduct(2), 1));
+
+        await Handler().Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
+
+        _posted.Should().Equal(
+            new StockPosting(1, _warehouse.Id, -4, StockMovementType.TransferOut, order.Id),
+            new StockPosting(1, _destination.Id, 4, StockMovementType.TransferIn, order.Id),
+            new StockPosting(2, _warehouse.Id, -1, StockMovementType.TransferOut, order.Id),
+            new StockPosting(2, _destination.Id, 1, StockMovementType.TransferIn, order.Id));
+        order.Status.Should().Be(OrderStatus.Completed);
+    }
+
+    [Test]
+    public async Task Transfer_WithReadOnlyDestination_ThrowsForbidden()
+    {
+        var order = SetupTransfer((CreateProduct(1), 4));
+        var staff = TestAccess.Staff(5, (_warehouse.Id, WarehousePermission.Write), (_destination.Id, WarehousePermission.Read));
+
+        var act = () => Handler(staff).Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Cancelled), CancellationToken.None);
+
+        await act.Should().ThrowAsync<ForbiddenAccessException>()
+            .WithMessage("You need write access to both warehouses of this transfer.");
+        order.Status.Should().Be(OrderStatus.Pending);
+    }
+
     private ChangeOrderStatusCommandHandler Handler(ICurrentUserAccess? access = null) =>
         new(_orderRepository.Object, _ledger.Object, access ?? TestAccess.Administrator());
 
@@ -131,6 +161,14 @@ public class ChangeOrderStatusCommandHandlerTests
             order.Items.Add(new Entities.OrderItem { Product = product, ProductId = product.Id, Quantity = quantity, Price = product.Price });
 
         _orderRepository.Setup(r => r.GetByUidAsync(order.Uid)).ReturnsAsync(order);
+        return order;
+    }
+
+    private Entities.Order SetupTransfer(params (Entities.Product Product, int Quantity)[] lines)
+    {
+        var order = SetupOrder(OrderStatus.Pending, OrderType.Transfer, lines);
+        order.DestinationWarehouse = _destination;
+        order.DestinationWarehouseId = _destination.Id;
         return order;
     }
 }

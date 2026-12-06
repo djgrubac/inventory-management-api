@@ -74,4 +74,18 @@ public static class TestData
         order.TotalPrice = order.Items.Sum(i => i.Price * i.Quantity);
         return order;
     }
+
+    // A transfer from source to destination. Its own builder, because a destination parameter
+    // on Order would sit before the params items and break every positional caller.
+    public static Order Transfer(
+        Warehouse source,
+        Warehouse destination,
+        OrderStatus status = OrderStatus.Pending,
+        DateTimeOffset? created = null,
+        params (Product Product, int Quantity)[] items)
+    {
+        var order = Order(source, OrderType.Transfer, status, created, items);
+        order.DestinationWarehouse = destination;
+        return order;
+    }
 }

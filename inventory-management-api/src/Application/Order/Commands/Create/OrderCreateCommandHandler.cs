@@ -1,3 +1,4 @@
+using Inventory_Management.Application.Common.Exceptions;
 using Inventory_Management.Application.Common.Interfaces;
 using Inventory_Management.Application.Common.Security;
 using Inventory_Management.Domain.Enums;
@@ -30,7 +31,26 @@ public class OrderCreateCommandHandler : IRequestHandler<OrderCreateCommand, Gui
         {
             throw new ArgumentException($"Warehouse with UID {request.WarehouseUid} not found.");
         }
-        _access.EnsureCanWrite(warehouse.Id, request.WarehouseUid.ToString(), "Warehouse");
+
+        Entities.Warehouse? destination = null;
+        if (request.DestinationWarehouseUid is { } destinationUid)
+        {
+            destination = await _warehouseRepository.GetByUidAsync(destinationUid)
+                ?? throw new NotFoundException(destinationUid.ToString(), "Warehouse");
+        }
+
+        if (destination == null)
+        {
+            _access.EnsureCanWrite(warehouse.Id, request.WarehouseUid.ToString(), "Warehouse");
+        }
+        else
+        {
+            // Both warehouses must be visible; a hidden one behaves as if it didn't exist.
+            _access.EnsureCanRead(warehouse.Id, request.WarehouseUid.ToString(), "Warehouse");
+            _access.EnsureCanRead(destination.Id, destination.Uid.ToString(), "Warehouse");
+            if (!_access.CanWrite(warehouse.Id) || !_access.CanWrite(destination.Id))
+                throw new ForbiddenAccessException(OrderAccessExtensions.TransferWriteRefused);
+        }
 
         // Create new order
         var order = new Entities.Order
@@ -39,6 +59,8 @@ public class OrderCreateCommandHandler : IRequestHandler<OrderCreateCommand, Gui
             Type = request.Type,
             Status = OrderStatus.Pending, // Assuming initial status
             Warehouse = warehouse,
+            DestinationWarehouse = destination,
+            DestinationWarehouseId = destination?.Id,
             TotalPrice = 0m, // Will be calculated when items are added
             Items = new List<Entities.OrderItem>(),
             Created = DateTimeOffset.UtcNow
@@ -49,4 +71,3 @@ public class OrderCreateCommandHandler : IRequestHandler<OrderCreateCommand, Gui
         return order.Uid;
     }
 }
-
