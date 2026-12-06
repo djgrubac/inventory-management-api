@@ -48,9 +48,12 @@ public class StocksController : ControllerBase
     
     // PUT /api/stocks/adjust
     [HttpPut("adjust")]
-    [SwaggerOperation(Summary = "Adjust quatity", Description = "Adjust quatity of a stock")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [SwaggerOperation(Summary = "Adjust stock to a counted quantity",
+        Description = "Records the difference between the counted quantity and the current stock as an adjustment, with a reason (a note is required for Other). Refused with 400 when the quantity is unchanged.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> AdjustStockQuantity([FromBody] AdjustStockCommand command)
     {
