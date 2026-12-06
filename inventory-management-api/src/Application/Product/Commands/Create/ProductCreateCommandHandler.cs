@@ -27,7 +27,6 @@ public class ProductCreateCommandHandler:IRequestHandler<ProductCreateCommand, P
         {
             Name = request.Name,
             Price = request.Price,
-            StockQuantity = request.StockQuantity,
             Description = request.Description,
             CategoryId = category.Id
         };

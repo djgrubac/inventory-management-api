@@ -22,17 +22,16 @@ public class ProductUpdateCommandHandlerTests
     [Test]
     public async Task Handle_ProductAndCategoryExist_UpdatesAllFields()
     {
-        var product = new Entities.Product { Id = 1, Name = "Old", Price = 1m, StockQuantity = 1, Description = "old" };
+        var product = new Entities.Product { Id = 1, Name = "Old", Price = 1m, Description = "old" };
         var category = new Entities.Category { Id = 9, Caption = "New category" };
         _productRepository.Setup(r => r.GetByUidAsync(product.Uid)).ReturnsAsync(product);
         _categoryRepository.Setup(r => r.GetByUidAsync(category.Uid)).ReturnsAsync(category);
 
         await _handler.Handle(
-            new ProductUpdateCommand(product.Uid, "New", category.Uid, 20m, 7, "new"), CancellationToken.None);
+            new ProductUpdateCommand(product.Uid, "New", category.Uid, 20m, "new"), CancellationToken.None);
 
         product.Name.Should().Be("New");
         product.Price.Should().Be(20m);
-        product.StockQuantity.Should().Be(7);
         product.Description.Should().Be("new");
         product.Category.Should().BeSameAs(category);
         product.CategoryId.Should().Be(9);
@@ -43,7 +42,7 @@ public class ProductUpdateCommandHandlerTests
     public async Task Handle_ProductMissing_ThrowsKeyNotFoundException()
     {
         var act = () => _handler.Handle(
-            new ProductUpdateCommand(Guid.NewGuid(), "New", Guid.NewGuid(), 1m, 1, ""), CancellationToken.None);
+            new ProductUpdateCommand(Guid.NewGuid(), "New", Guid.NewGuid(), 1m, ""), CancellationToken.None);
 
         await act.Should().ThrowAsync<KeyNotFoundException>();
     }
@@ -55,7 +54,7 @@ public class ProductUpdateCommandHandlerTests
         _productRepository.Setup(r => r.GetByUidAsync(product.Uid)).ReturnsAsync(product);
 
         var act = () => _handler.Handle(
-            new ProductUpdateCommand(product.Uid, "New", Guid.NewGuid(), 1m, 1, ""), CancellationToken.None);
+            new ProductUpdateCommand(product.Uid, "New", Guid.NewGuid(), 1m, ""), CancellationToken.None);
 
         await act.Should().ThrowAsync<KeyNotFoundException>();
         product.Name.Should().Be("Old");

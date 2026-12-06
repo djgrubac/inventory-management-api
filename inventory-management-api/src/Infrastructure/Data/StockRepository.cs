@@ -41,10 +41,19 @@ public class StockRepository : IStockRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<bool> AnyOnHandForProductAsync(int productId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyDictionary<int, int>> GetTotalsByProductAsync(
+        IReadOnlyCollection<int>? warehouseIds, int? productId = null, CancellationToken cancellationToken = default)
     {
-        return await _context.Stocks
-            .AnyAsync(s => s.ProductId == productId && s.Quantity > 0, cancellationToken);
+        var stocks = _context.Stocks.AsNoTracking();
+        if (warehouseIds != null)
+            stocks = stocks.Where(s => warehouseIds.Contains(s.WarehouseId));
+        if (productId.HasValue)
+            stocks = stocks.Where(s => s.ProductId == productId.Value);
+
+        return await stocks
+            .GroupBy(s => s.ProductId)
+            .Select(g => new { ProductId = g.Key, Total = g.Sum(s => s.Quantity) })
+            .ToDictionaryAsync(t => t.ProductId, t => t.Total, cancellationToken);
     }
 
     // public async Task<Product?> GetByProductAsync(Guid productUid, CancellationToken cancellationToken = default)

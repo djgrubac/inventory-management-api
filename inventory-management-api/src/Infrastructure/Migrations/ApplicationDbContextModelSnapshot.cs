@@ -268,9 +268,6 @@ namespace Inventory_Management.Infrastructure.Migrations
                     b.Property<decimal>("Price")
                         .HasColumnType("numeric");
 
-                    b.Property<int>("StockQuantity")
-                        .HasColumnType("integer");
-
                     b.Property<Guid>("Uid")
                         .HasColumnType("uuid");
 

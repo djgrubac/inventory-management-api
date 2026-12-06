@@ -30,12 +30,11 @@ public class ProductCreateCommandHandlerTests
             .Callback<Entities.Product>(p => added = p);
 
         var response = await _handler.Handle(
-            new ProductCreateCommand("Hammer", category.Uid, 12.5m, 4, "Steel"), CancellationToken.None);
+            new ProductCreateCommand("Hammer", category.Uid, 12.5m, "Steel"), CancellationToken.None);
 
         added.Should().NotBeNull();
         added!.Name.Should().Be("Hammer");
         added.Price.Should().Be(12.5m);
-        added.StockQuantity.Should().Be(4);
         added.Description.Should().Be("Steel");
         added.CategoryId.Should().Be(category.Id);
         response.Uid.Should().Be(added.Uid);
@@ -46,7 +45,7 @@ public class ProductCreateCommandHandlerTests
     public async Task Handle_CategoryMissing_ThrowsAndDoesNotAddProduct()
     {
         var act = () => _handler.Handle(
-            new ProductCreateCommand("Hammer", Guid.NewGuid(), 1m, 1, null), CancellationToken.None);
+            new ProductCreateCommand("Hammer", Guid.NewGuid(), 1m, null), CancellationToken.None);
 
         await act.Should().ThrowAsync<Exception>();
         _productRepository.Verify(r => r.AddAsync(It.IsAny<Entities.Product>()), Times.Never);

@@ -49,7 +49,7 @@ public class OrderDTO
                         Uid = i.Product.Uid,
                         Name = i.Product.Name ?? string.Empty,
                         Price = i.Product.Price,
-                        StockQuantity = i.Product.StockQuantity,
+                        StockQuantity = null,
                         Description = i.Product.Description
                     },
                     Quantity = i.Quantity,

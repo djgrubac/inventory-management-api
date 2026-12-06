@@ -74,16 +74,24 @@ public class StockRepositoryTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task AnyOnHandForProductAsync_IgnoresEmptyRowsAndOtherProducts()
+    public async Task GetTotalsByProductAsync_FiltersByWarehouseIds()
     {
         var category = TestData.Category();
         var hammer = TestData.Product(category, "Hammer");
         var saw = TestData.Product(category, "Saw");
-        var warehouse = TestData.Warehouse();
-        await SeedAsync(TestData.Stock(hammer, warehouse, 0), TestData.Stock(saw, warehouse, 4));
+        var alpha = TestData.Warehouse("Alpha");
+        var beta = TestData.Warehouse("Beta");
+        await SeedAsync(
+            TestData.Stock(hammer, alpha, 4), TestData.Stock(hammer, beta, 6),
+            TestData.Stock(saw, beta, 2));
         var repository = new StockRepository(CreateContext());
 
-        (await repository.AnyOnHandForProductAsync(hammer.Id)).Should().BeFalse();
-        (await repository.AnyOnHandForProductAsync(saw.Id)).Should().BeTrue();
+        (await repository.GetTotalsByProductAsync(null)).Should().BeEquivalentTo(
+            new Dictionary<int, int> { [hammer.Id] = 10, [saw.Id] = 2 });
+        (await repository.GetTotalsByProductAsync(new[] { alpha.Id })).Should().BeEquivalentTo(
+            new Dictionary<int, int> { [hammer.Id] = 4 });
+        (await repository.GetTotalsByProductAsync(new[] { beta.Id }, saw.Id)).Should().BeEquivalentTo(
+            new Dictionary<int, int> { [saw.Id] = 2 });
+        (await repository.GetTotalsByProductAsync(Array.Empty<int>())).Should().BeEmpty();
     }
 }

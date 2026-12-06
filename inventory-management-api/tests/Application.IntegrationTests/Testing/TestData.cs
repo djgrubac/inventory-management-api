@@ -12,7 +12,6 @@ public static class TestData
         Name = name,
         Price = price,
         Category = category,
-        StockQuantity = 0,
         Description = $"{name} description"
     };
 

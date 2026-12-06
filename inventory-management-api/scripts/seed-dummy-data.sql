@@ -422,9 +422,9 @@ DELETE FROM seed_product WHERE random() >= :catalog_share;
 UPDATE seed_product s SET product_id = p."Id" FROM "Products" p WHERE p."Name" = s.name;
 
 WITH ins AS (
-    INSERT INTO "Products" ("Uid", "Name", "Price", "CategoryId", "StockQuantity", "Description", "UserId",
+    INSERT INTO "Products" ("Uid", "Name", "Price", "CategoryId", "Description", "UserId",
                             "Created", "CreatedBy", "LastModified", "LastModifiedBy")
-    SELECT gen_random_uuid(), s.name, s.price, s.category_id, 0,
+    SELECT gen_random_uuid(), s.name, s.price, s.category_id,
            format('SKU %s-%s-%s · sold per %s', s.division, s.cat_code, lpad(s.rn::text, 5, '0'), s.unit),
            NULL, s.created, u.ids[1], s.created, u.ids[1]
       FROM seed_product s, seed_users u
@@ -788,11 +788,6 @@ UPDATE "Stocks" s
           FROM "StockMovements" m JOIN seed_stock st ON st.wh_id = m."WarehouseId" AND st.product_id = m."ProductId"
          GROUP BY 1, 2) x
  WHERE s."ProductId" = x."ProductId" AND s."WarehouseId" = x."WarehouseId";
-
--- Product.StockQuantity of seeded products = total stock over all warehouses
-UPDATE "Products" p
-   SET "StockQuantity" = COALESCE((SELECT sum(s."Quantity") FROM "Stocks" s WHERE s."ProductId" = p."Id"), 0)
- WHERE p."Id" IN (SELECT product_id FROM seed_product);
 
 COMMIT;
 

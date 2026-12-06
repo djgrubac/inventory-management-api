@@ -9,7 +9,8 @@ public class ProductDTO
     public string? Name { get; set; }
     public Guid CategoryUid { get; set; }
     public decimal? Price { get; set; }
-    public int StockQuantity { get; set; }
+    // Total over the caller's readable warehouses; null where not computed
+    public int? StockQuantity { get; set; }
     public string? Description { get; set; }
     
     public static Expression<Func<Domain.Entities.Product, ProductDTO>> Projection
@@ -22,7 +23,7 @@ public class ProductDTO
                 Name = entity.Name,
                 CategoryUid = entity.Category.Uid,
                 Price = entity.Price,
-                StockQuantity = entity.StockQuantity,
+                StockQuantity = null,
                 Description = entity.Description
             };
         }
