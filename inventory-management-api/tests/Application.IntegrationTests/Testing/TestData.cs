@@ -31,6 +31,28 @@ public static class TestData
         Quantity = quantity
     };
 
+    public static StockMovement Movement(
+        Product product,
+        Warehouse warehouse,
+        int sequence,
+        int quantity,
+        StockMovementType type,
+        int balanceAfter,
+        DateTimeOffset occurredAt,
+        Order? order = null,
+        string? createdBy = null) => new()
+    {
+        Product = product,
+        Warehouse = warehouse,
+        Sequence = sequence,
+        Quantity = quantity,
+        Type = type,
+        BalanceAfter = balanceAfter,
+        OccurredAt = occurredAt,
+        Order = order,
+        CreatedBy = createdBy
+    };
+
     public static Order Order(
         Warehouse warehouse,
         OrderType type = OrderType.Incoming,

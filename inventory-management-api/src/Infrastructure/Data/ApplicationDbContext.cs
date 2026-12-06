@@ -12,6 +12,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Category> Categories { get; set; }
     public DbSet<Warehouse> Warehouses { get; set; }
     public DbSet<Stock> Stocks { get; set; }
+    public DbSet<StockMovement> StockMovements { get; set; }
     public DbSet<Order> Orders { get; set; }
     public DbSet<OrderItem> OrderItems { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
@@ -62,6 +63,23 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .WithMany()
             .HasForeignKey(s => s.ProductId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Entity<StockMovement>(entity =>
+        {
+            entity.ToTable("StockMovements");
+            entity.Property(m => m.Type).HasConversion<string>();
+            entity.Property(m => m.Reason).HasConversion<string>();
+            // One sequence per product and warehouse: a second change that read the same
+            // LastMovementSequence fails here instead of being saved on top of the first.
+            entity.HasIndex(m => new { m.ProductId, m.WarehouseId, m.Sequence }).IsUnique();
+            // The item card reads one product's movements in time order.
+            entity.HasIndex(m => new { m.ProductId, m.OccurredAt });
+
+            // Movements are history: they're never deleted, so nothing they point to can be deleted either.
+            entity.HasOne(m => m.Product).WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(m => m.Warehouse).WithMany().HasForeignKey(m => m.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(m => m.Order).WithMany().HasForeignKey(m => m.OrderId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<Category>(entity =>
         {
