@@ -2,11 +2,8 @@ namespace Inventory_Management.Web.Infrastructure;
 
 public static class Auth0Defaults
 {
-    // Named scheme, so it runs next to the Identity scheme instead of replacing it.
+    // The API's only (and default) authentication scheme: Auth0 access tokens as JWT bearer tokens.
     public const string AuthenticationScheme = "Auth0";
-
-    // Default scheme: sends Auth0 JWTs to the Auth0 scheme and every other request to Identity's bearer tokens.
-    public const string Auth0OrIdentityScheme = "Auth0OrIdentity";
 
     public const string UserPolicy = "Auth0User";
 

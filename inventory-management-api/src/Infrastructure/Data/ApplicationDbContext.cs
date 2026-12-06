@@ -2,14 +2,11 @@
 using Inventory_Management.Application.Common.Interfaces;
 using RoleNames = Inventory_Management.Domain.Constants.Roles;
 using Inventory_Management.Domain.Entities;
-using Inventory_Management.Infrastructure.Identity;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inventory_Management.Infrastructure.Data;
 
-public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IApplicationDbContext
+public class ApplicationDbContext : DbContext, IApplicationDbContext
 {
     public DbSet<Product> Products { get; set; }
     public DbSet<Category> Categories { get; set; }
@@ -17,7 +14,6 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IApplica
     public DbSet<Stock> Stocks { get; set; }
     public DbSet<Order> Orders { get; set; }
     public DbSet<OrderItem> OrderItems { get; set; }
-    // Named App* because IdentityDbContext already has Users and Roles (the Aspnet_* tables).
     public DbSet<AppUser> AppUsers { get; set; }
     public DbSet<AppRole> AppRoles { get; set; }
     public DbSet<UserWarehousePermission> UserWarehousePermissions { get; set; }
@@ -37,18 +33,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>, IApplica
         // builder.HasDefaultSchema("public");
         // builder.HasAnnotation("Relational:HistoryTableName", "__Efmigrationshistory");
         // builder.HasAnnotation("Relational:HistoryTableSchema", "public");
-        
-        // Configure Identity tables to use lowercase names
-        builder.Entity<ApplicationUser>().ToTable("Aspnet_Users");
-        builder.Entity<IdentityRole>().ToTable("Aspnet_Roles");
-        builder.Entity<IdentityUserRole<string>>().ToTable("Aspnet_User_Roles");
-        builder.Entity<IdentityUserClaim<string>>().ToTable("Aspnet_User_Claims");
-        builder.Entity<IdentityUserLogin<string>>().ToTable("Aspnet_User_Logins");
-        builder.Entity<IdentityUserToken<string>>().ToTable("Aspnet_User_Tokens");
-        builder.Entity<IdentityRoleClaim<string>>().ToTable("Aspnet_Role_Claims");
 
         base.OnModelCreating(builder);
-        
+
         builder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
 
         builder.Entity<Product>(entity =>

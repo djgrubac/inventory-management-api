@@ -2,11 +2,10 @@ using Inventory_Management.Domain.Enums;
 
 namespace Inventory_Management.Application.Common.Interfaces;
 
-// What the caller of the current request may do, from the Users table (Auth0 logins)
-// or Identity roles (template logins).
+// What the caller of the current request may do, from the Users table.
 public interface ICurrentUserAccess
 {
-    // AppUser.Id of an Auth0 login; null for Identity logins and anonymous requests.
+    // AppUser.Id of the Auth0 login; null for anonymous requests.
     int? UserId { get; }
 
     string? Role { get; }
