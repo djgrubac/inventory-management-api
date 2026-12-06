@@ -87,6 +87,7 @@ public class OrdersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> AddOrderItem(Guid orderUid, [FromBody] AddOrderItemCommand command)
     {
         if (orderUid != command.OrderUid)
@@ -101,6 +102,7 @@ public class OrdersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> RemoveOrderItem(Guid orderUid, Guid productUid)
     {
         var command = new RemoveOrderItemCommand(orderUid, productUid);
@@ -113,6 +115,7 @@ public class OrdersController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> ChangeOrderStatus(Guid orderUid, [FromBody] ChangeOrderStatusCommand command)
     {
         if (orderUid != command.OrderUid)

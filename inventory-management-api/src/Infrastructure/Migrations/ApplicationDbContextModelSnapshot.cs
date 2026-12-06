@@ -180,6 +180,10 @@ namespace Inventory_Management.Infrastructure.Migrations
                     b.Property<Guid>("Uid")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<int>("WarehouseId")
                         .HasColumnType("integer");
 

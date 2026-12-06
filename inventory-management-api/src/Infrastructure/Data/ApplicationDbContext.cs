@@ -19,6 +19,37 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AppRole> AppRoles { get; set; }
     public DbSet<UserWarehousePermission> UserWarehousePermissions { get; set; }
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options) {}
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        BumpChangedOrderVersions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        BumpChangedOrderVersions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // Every save that changes an order or its lines makes a new version of the order. Version is a
+    // concurrency token, so a request working from an older read fails to save instead of overwriting
+    // a change made meanwhile, such as cancelling or editing an order another request just completed.
+    private void BumpChangedOrderVersions()
+    {
+        ChangeTracker.DetectChanges();
+        var ordersWithChangedLines = ChangeTracker.Entries<OrderItem>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity.OrderId)
+            .ToHashSet();
+
+        foreach (var entry in ChangeTracker.Entries<Order>())
+        {
+            if (entry.State == EntityState.Modified ||
+                (entry.State == EntityState.Unchanged && ordersWithChangedLines.Contains(entry.Entity.Id)))
+                entry.Entity.Version++;
+        }
+    }
     
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -64,12 +95,15 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .HasForeignKey(s => s.ProductId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // A transfer's destination: a warehouse with orders pointing at it can't be deleted.
-        builder.Entity<Order>()
-            .HasOne(o => o.DestinationWarehouse)
-            .WithMany()
-            .HasForeignKey(o => o.DestinationWarehouseId)
-            .OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Order>(entity =>
+        {
+            // A transfer's destination: a warehouse with orders pointing at it can't be deleted.
+            entity.HasOne(o => o.DestinationWarehouse)
+                .WithMany()
+                .HasForeignKey(o => o.DestinationWarehouseId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.Property(o => o.Version).IsConcurrencyToken();
+        });
 
         builder.Entity<StockMovement>(entity =>
         {

@@ -81,10 +81,11 @@ public class StockLedger : IStockLedger
                 await _context.SaveChangesAsync(cancellationToken);
                 return;
             }
-            catch (DbUpdateException ex) when (IsSequenceCollision(ex))
+            catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || IsSequenceCollision(ex))
             {
-                // Another request saved a movement for the same stock after we read it. Start over
-                // from fresh data once; if it happens again, let the caller try later.
+                // Another request saved a movement for the same stock, or changed an order we read,
+                // after we read it. Start over from fresh data once; if it happens again, let the
+                // caller try later.
                 _context.ChangeTracker.Clear();
                 if (attempt == 2)
                     throw new ConflictException("Stock changed at the same time. Please try again.");

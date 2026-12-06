@@ -80,6 +80,21 @@ public class GetStockMovementsQueryHandlerTests : IntegrationTestBase
         (result.OpeningBalance, result.ClosingBalance).Should().Be((10, 6));
     }
 
+    // The portal sends local midnights; PostgreSQL only takes UTC timestamps.
+    [Test]
+    public async Task NonUtcOffsets_MeanTheSameInstantsAsUtc()
+    {
+        var plusOne = TimeSpan.FromHours(1);
+
+        var result = await Handle(new GetStockMovementsQuery
+        {
+            ProductUid = _hammer.Uid, WarehouseUid = _alpha.Uid, From = At(3).ToOffset(plusOne), To = At(5).ToOffset(plusOne)
+        });
+
+        result.Movements.Select(m => m.OccurredAt).Should().Equal(At(3));
+        (result.OpeningBalance, result.ClosingBalance).Should().Be((10, 6));
+    }
+
     [Test]
     public async Task NoMovements_Returns200ShapeWithEmptyListAndOpeningEqualsClosing()
     {

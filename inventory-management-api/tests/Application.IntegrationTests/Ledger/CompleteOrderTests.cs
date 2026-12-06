@@ -1,5 +1,7 @@
+using Inventory_Management.Application.Common.Exceptions;
 using Inventory_Management.Application.Common.Interfaces;
 using Inventory_Management.Infrastructure.Data;
+using Microsoft.Extensions.DependencyInjection.Order.Commands.AddItem;
 using Microsoft.Extensions.DependencyInjection.Order.Commands.ChangeStatus;
 using ValidationException = Inventory_Management.Application.Common.Exceptions.ValidationException;
 
@@ -75,6 +77,62 @@ public class CompleteOrderTests : IntegrationTestBase
         (await check.StockMovements.CountAsync()).Should().Be(1);
     }
 
+    // Cancel reads the order as Pending; a Complete commits before Cancel saves.
+    [Test]
+    public async Task CancelWhileACompletionCommits_CancelIsRefused()
+    {
+        var incoming = TestData.Order(_main, OrderType.Incoming, OrderStatus.Pending, null, (_hammer, 5));
+        await SeedAsync(incoming);
+        var context = CreateContext();
+        var ledger = new InterleavingLedger(Ledger(context), () => Complete(incoming.Uid));
+        var handler = new ChangeOrderStatusCommandHandler(new OrderRepository(context), ledger, TestAccess.Administrator());
+
+        var act = () => handler.Handle(new ChangeOrderStatusCommand(incoming.Uid, OrderStatus.Cancelled), CancellationToken.None);
+
+        (await act.Should().ThrowAsync<ValidationException>())
+            .Which.Errors.Values.SelectMany(m => m).Should().Contain("A Completed order cannot be changed.");
+        var check = CreateContext();
+        (await check.Orders.SingleAsync(o => o.Id == incoming.Id)).Status.Should().Be(OrderStatus.Completed);
+        (await QuantityAsync(check, _main, _hammer)).Should().Be(5);
+        (await check.StockMovements.CountAsync()).Should().Be(1);
+    }
+
+    // Complete reads one line; another request adds a second line before Complete saves.
+    [Test]
+    public async Task LineAddedWhileCompleting_TheCompletionCoversIt()
+    {
+        var incoming = TestData.Order(_main, OrderType.Incoming, OrderStatus.Pending, null, (_hammer, 5));
+        await SeedAsync(incoming);
+        var context = CreateContext();
+        var ledger = new InterleavingLedger(Ledger(context), () => AddItem(new OrderRepository(CreateContext()), incoming.Uid, _saw, 2));
+        var handler = new ChangeOrderStatusCommandHandler(new OrderRepository(context), ledger, TestAccess.Administrator());
+
+        await handler.Handle(new ChangeOrderStatusCommand(incoming.Uid, OrderStatus.Completed), CancellationToken.None);
+
+        var check = CreateContext();
+        (await QuantitiesAsync(check)).Should().BeEquivalentTo(new Dictionary<string, int> { ["Hammer"] = 5, ["Saw"] = 2 });
+        (await check.StockMovements.CountAsync(m => m.OrderId == incoming.Id)).Should().Be(2);
+        (await check.OrderItems.CountAsync(i => i.OrderId == incoming.Id)).Should().Be(2);
+    }
+
+    // AddItem reads the order as Pending; a Complete commits before AddItem saves.
+    [Test]
+    public async Task AddItemWhileACompletionCommits_IsRefusedWithConflict()
+    {
+        var incoming = TestData.Order(_main, OrderType.Incoming, OrderStatus.Pending, null, (_hammer, 5));
+        await SeedAsync(incoming);
+        var repository = new InterleavingOrderRepository(new OrderRepository(CreateContext()), () => Complete(incoming.Uid));
+
+        var act = () => AddItem(repository, incoming.Uid, _saw, 2);
+
+        await act.Should().ThrowAsync<ConflictException>()
+            .WithMessage("The order changed at the same time. Please reload it and try again.");
+        var check = CreateContext();
+        (await check.Orders.SingleAsync(o => o.Id == incoming.Id)).Status.Should().Be(OrderStatus.Completed);
+        (await check.OrderItems.CountAsync(i => i.OrderId == incoming.Id)).Should().Be(1);
+        (await check.StockMovements.CountAsync(m => m.OrderId == incoming.Id)).Should().Be(1);
+    }
+
     [Test]
     public async Task CompleteTransfer_MovesStockBetweenWarehouses()
     {
@@ -135,4 +193,32 @@ public class CompleteOrderTests : IntegrationTestBase
 
     private static async Task<int> QuantityAsync(ApplicationDbContext context, Warehouse warehouse, Product product) =>
         (await context.Stocks.SingleAsync(s => s.WarehouseId == warehouse.Id && s.ProductId == product.Id)).Quantity;
+
+    private Task AddItem(IOrderRepository orders, Guid orderUid, Product product, int quantity) =>
+        new AddOrderItemCommandHandler(orders, new ProductRepository(CreateContext()), TestAccess.Administrator())
+            .Handle(new AddOrderItemCommand(orderUid, product.Uid, quantity), CancellationToken.None);
+
+    // Lets "another request" commit right after the order is read, before this request saves.
+    private sealed class InterleavingOrderRepository(IOrderRepository inner, Func<Task> competitor) : IOrderRepository
+    {
+        private bool _competed;
+
+        public async Task<Order?> GetByUidAsync(Guid uid)
+        {
+            var order = await inner.GetByUidAsync(uid);
+            if (!_competed)
+            {
+                _competed = true;
+                await competitor();
+            }
+            return order;
+        }
+
+        public IQueryable<Order> Query() => inner.Query();
+        public Task<Order?> GetByIdAsync(int id) => inner.GetByIdAsync(id);
+        public Task<IEnumerable<Order>> GetAllAsync() => inner.GetAllAsync();
+        public Task<IEnumerable<Order>> GetByWarehouseUidAsync(Guid warehouseUid) => inner.GetByWarehouseUidAsync(warehouseUid);
+        public Task AddAsync(Order order) => inner.AddAsync(order);
+        public Task UpdateAsync(Order order) => inner.UpdateAsync(order);
+    }
 }

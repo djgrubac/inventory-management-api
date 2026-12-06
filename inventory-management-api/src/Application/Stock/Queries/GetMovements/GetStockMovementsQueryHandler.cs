@@ -49,17 +49,22 @@ public class GetStockMovementsQueryHandler : IRequestHandler<GetStockMovementsQu
             scope = scope.Where(m => warehouseIds.Contains(m.WarehouseId));
         }
 
-        var openingBalance = request.From is { } from
-            ? await scope.Where(m => m.OccurredAt < from).SumAsync(m => m.Quantity, cancellationToken)
+        // Movements are stored in UTC and Npgsql refuses other offsets, so compare UTC instants
+        // (the portal sends local midnights).
+        var from = request.From?.ToUniversalTime();
+        var to = request.To?.ToUniversalTime();
+
+        var openingBalance = from is { } openingCutoff
+            ? await scope.Where(m => m.OccurredAt < openingCutoff).SumAsync(m => m.Quantity, cancellationToken)
             : 0;
-        var closingBalance = request.To is { } to
-            ? await scope.Where(m => m.OccurredAt < to).SumAsync(m => m.Quantity, cancellationToken)
+        var closingBalance = to is { } closingCutoff
+            ? await scope.Where(m => m.OccurredAt < closingCutoff).SumAsync(m => m.Quantity, cancellationToken)
             : await scope.SumAsync(m => m.Quantity, cancellationToken);
 
         var rows = scope;
-        if (request.From is { } rangeFrom)
+        if (from is { } rangeFrom)
             rows = rows.Where(m => m.OccurredAt >= rangeFrom);
-        if (request.To is { } rangeTo)
+        if (to is { } rangeTo)
             rows = rows.Where(m => m.OccurredAt < rangeTo);
         if (request.Type is { } type)
             rows = rows.Where(m => m.Type == type);

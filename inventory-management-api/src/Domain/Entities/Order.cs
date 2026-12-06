@@ -11,4 +11,7 @@ public class Order : BaseAuditableEntity
     public Warehouse? DestinationWarehouse { get; set; }
     public decimal TotalPrice { get; set; }
     public List<OrderItem> Items { get; set; } = new();
+    // Bumped on every save that changes the order or its lines (see ApplicationDbContext); a
+    // concurrency token, so a request that read an older version can't save over a newer one.
+    public int Version { get; set; }
 }
