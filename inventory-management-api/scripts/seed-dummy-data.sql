@@ -24,6 +24,8 @@
 --     covered by incoming deliveries that were completed BEFORE it
 --     (replenishment is derived from the demand, with 1-12 days lead time).
 --   * Stocks.Quantity = existing quantity + SUM(completed incoming) - SUM(completed outgoing).
+--   * Every completed order line also gets its StockMovements row (Receipt / Dispatch),
+--     with Sequence and BalanceAfter per product and warehouse in time order.
 --
 -- Existing rows are reused and never modified, except Stocks rows that receive
 -- new movements. Re-running the script does nothing once it has been applied.
@@ -79,8 +81,9 @@ SELECT setseed(:random_seed);
 
 CREATE TEMP SEQUENCE seed_ok;  -- temporary order keys
 
+-- Auth0 ids of the app's users (the AspNetUsers table is gone); NULL when there are none yet.
 CREATE TEMP TABLE seed_users ON COMMIT DROP AS
-SELECT array_agg("Id" ORDER BY "UserName") AS ids FROM "AspNetUsers";
+SELECT array_agg("Auth0UserId"::text ORDER BY "Email") AS ids FROM "Users";
 
 -- =============================================================================
 -- 0. Divisions (set enabled = false to leave a division out)
@@ -751,6 +754,40 @@ SELECT gen_random_uuid(), x.product_id, x.wh_id, x.delta, x.first_at, u.ids[1], 
   FROM seed_stock x, seed_users u
  WHERE NOT EXISTS (SELECT 1 FROM "Stocks" s WHERE s."WarehouseId" = x.wh_id AND s."ProductId" = x.product_id)
  ORDER BY x.first_at;
+
+-- =============================================================================
+-- 9b. Stock ledger: one movement per line of every completed seeded order.
+--     Seeded stock is fully explained by these orders (every product gets an opening
+--     delivery before history starts), so seeded data has no OpeningBalance rows.
+-- =============================================================================
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM "StockMovements" m
+               JOIN seed_stock x ON x.wh_id = m."WarehouseId" AND x.product_id = m."ProductId") THEN
+    RAISE EXCEPTION 'Seeded stock rows already have movements; seed into a database without them.';
+  END IF;
+END $$;
+
+INSERT INTO "StockMovements" ("Uid", "ProductId", "WarehouseId", "Sequence", "Quantity", "Type",
+                              "BalanceAfter", "OccurredAt", "CreatedBy", "OrderId")
+SELECT gen_random_uuid(), l.product_id, o.wh_id,
+       row_number() OVER w,
+       CASE o.type WHEN 1 THEN l.qty ELSE -l.qty END,
+       CASE o.type WHEN 1 THEN 'Receipt' ELSE 'Dispatch' END,
+       sum(CASE o.type WHEN 1 THEN l.qty ELSE -l.qty END) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW),
+       o.modified, o.by_user, m.id
+  FROM seed_line_all l
+  JOIN seed_order_all o ON o.ok = l.ok
+  JOIN seed_order_map m ON m.ok = l.ok
+ WHERE o.status = 3
+WINDOW w AS (PARTITION BY l.product_id, o.wh_id ORDER BY o.modified, o.type, m.id)  -- deliveries first on ties
+ ORDER BY o.modified, o.type, m.id, l.product_id;
+
+UPDATE "Stocks" s
+   SET "LastMovementSequence" = x.last_seq
+  FROM (SELECT "ProductId", "WarehouseId", max("Sequence") AS last_seq
+          FROM "StockMovements" m JOIN seed_stock st ON st.wh_id = m."WarehouseId" AND st.product_id = m."ProductId"
+         GROUP BY 1, 2) x
+ WHERE s."ProductId" = x."ProductId" AND s."WarehouseId" = x."WarehouseId";
 
 -- Product.StockQuantity of seeded products = total stock over all warehouses
 UPDATE "Products" p
