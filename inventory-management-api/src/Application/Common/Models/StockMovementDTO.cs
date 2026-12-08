@@ -18,6 +18,6 @@ public class StockMovementDTO
     public Guid? OrderUid { get; init; }
     // Transfers only: where the stock went to or came from, shown even if the caller can't read it.
     public WarehouseDTO? OtherWarehouse { get; init; }
-    // The user's name, else their email, else the raw Auth0 id; null for rebuilt history.
+    // The user's name, else their email; null for opening balances and for ids that match no user.
     public string? User { get; set; }
 }

@@ -111,7 +111,8 @@ public class GetStockMovementsQueryHandler : IRequestHandler<GetStockMovementsQu
         };
     }
 
-    // Rows carry the Auth0 id; show the user's name, else their email, else the id itself.
+    // Rows carry the Auth0 id; show the user's name, else their email. An id that matches no
+    // user (such as one from the old ASP.NET Identity login) becomes null, never the raw id.
     private async Task NameUsersAsync(IReadOnlyCollection<StockMovementDTO> rows, CancellationToken cancellationToken)
     {
         var auth0Ids = rows.Where(r => r.User != null).Select(r => r.User!).Distinct().ToList();
@@ -129,10 +130,14 @@ public class GetStockMovementsQueryHandler : IRequestHandler<GetStockMovementsQu
 
         foreach (var row in rows)
         {
-            if (row.User != null && names.TryGetValue(row.User, out var user))
-                row.User = !string.IsNullOrWhiteSpace(user.Name) ? user.Name
-                    : !string.IsNullOrWhiteSpace(user.Email) ? user.Email
-                    : row.User;
+            if (row.User == null)
+                continue;
+
+            row.User = names.TryGetValue(row.User, out var user)
+                ? !string.IsNullOrWhiteSpace(user.Name) ? user.Name
+                  : !string.IsNullOrWhiteSpace(user.Email) ? user.Email
+                  : null
+                : null;
         }
     }
 }

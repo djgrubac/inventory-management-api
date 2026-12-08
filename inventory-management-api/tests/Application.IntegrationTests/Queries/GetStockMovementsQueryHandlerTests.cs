@@ -176,7 +176,7 @@ public class GetStockMovementsQueryHandlerTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task User_ShowsAppUserName_FallsBackToEmail_ThenRawCreatedBy()
+    public async Task User_ShowsAppUserName_FallsBackToEmail_ElseNull()
     {
         var saw = TestData.Product(_tools, "Saw");
         await SeedAsync(
@@ -189,7 +189,8 @@ public class GetStockMovementsQueryHandlerTests : IntegrationTestBase
 
         var result = await Handle(new GetStockMovementsQuery { ProductUid = saw.Uid });
 
-        result.Movements.Select(m => m.User).Should().Equal("Nina", "eli@example.test", "auth0|gone", null);
+        // An id that matches no user (such as one from the old ASP.NET Identity login) is never shown.
+        result.Movements.Select(m => m.User).Should().Equal("Nina", "eli@example.test", null, null);
     }
 
     [Test]
