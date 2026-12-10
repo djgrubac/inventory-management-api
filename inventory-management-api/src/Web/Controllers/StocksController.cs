@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection.WarehouseStock.Commands;
 using Microsoft.Extensions.DependencyInjection.WarehouseStock.Queries;
 using Microsoft.Extensions.DependencyInjection.WarehouseStock.Queries.GetCollection;
+using Microsoft.Extensions.DependencyInjection.WarehouseStock.Queries.GetMovements;
 using Swashbuckle.AspNetCore.Annotations;
 
 
@@ -46,11 +47,28 @@ public class StocksController : ControllerBase
         return Ok(result);
     }
     
+    // GET /api/stocks/movements?productUid=...
+    [HttpGet("movements")]
+    [SwaggerOperation(Summary = "Get a product's stock movements (item card)",
+        Description = "One product's movements, oldest first, with a running balance. Without a warehouse it covers every warehouse the caller can read. 'from' is inclusive and 'to' exclusive; the result carries the balance just before each. A type filter hides rows but the running balance still counts them.")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<GetStockMovementsResult>> GetMovements([FromQuery] GetStockMovementsQuery query)
+    {
+        var result = await _mediator.Send(query);
+        return Ok(result);
+    }
+
     // PUT /api/stocks/adjust
     [HttpPut("adjust")]
-    [SwaggerOperation(Summary = "Adjust quatity", Description = "Adjust quatity of a stock")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [SwaggerOperation(Summary = "Adjust stock to a counted quantity",
+        Description = "Records the difference between the counted quantity and the current stock as an adjustment, with a reason (a note is required for Other). Refused with 400 when the quantity is unchanged.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> AdjustStockQuantity([FromBody] AdjustStockCommand command)
     {

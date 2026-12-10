@@ -10,7 +10,7 @@ public class ProductDeleteCommandHandlerTests
 {
     private Mock<IBaseRepository<Entities.Product>> _productRepository = null!;
     private Mock<IOrderItemRepository> _orderItemRepository = null!;
-    private Mock<IStockRepository> _stockRepository = null!;
+    private Mock<IStockMovementRepository> _movementRepository = null!;
     private ProductDeleteCommandHandler _handler = null!;
 
     [SetUp]
@@ -18,18 +18,17 @@ public class ProductDeleteCommandHandlerTests
     {
         _productRepository = new Mock<IBaseRepository<Entities.Product>>();
         _orderItemRepository = new Mock<IOrderItemRepository>();
-        _stockRepository = new Mock<IStockRepository>();
+        _movementRepository = new Mock<IStockMovementRepository>();
         _handler = new ProductDeleteCommandHandler(
             _productRepository.Object,
             _orderItemRepository.Object,
-            _stockRepository.Object);
+            _movementRepository.Object);
     }
 
     [Test]
-    public async Task Handle_ProductExists_DeletesIt()
+    public async Task NoOrdersNoHistory_Deletes()
     {
-        var product = new Entities.Product { Id = 1 };
-        _productRepository.Setup(r => r.GetByUidAsync(product.Uid)).ReturnsAsync(product);
+        var product = SetupProduct();
 
         await _handler.Handle(new ProductDeleteCommand(product.Uid), CancellationToken.None);
 
@@ -46,30 +45,38 @@ public class ProductDeleteCommandHandlerTests
     }
 
     [Test]
-    public async Task Handle_ProductOnAnOrder_ThrowsValidationExceptionAndDoesNotDelete()
+    public async Task ProductOnOrders_KeepsTheExistingOrdersMessage()
     {
-        var product = new Entities.Product { Id = 1 };
-        _productRepository.Setup(r => r.GetByUidAsync(product.Uid)).ReturnsAsync(product);
+        var product = SetupProduct();
         _orderItemRepository.Setup(r => r.AnyForProductAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _movementRepository.Setup(r => r.AnyForProductAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var act = () => _handler.Handle(new ProductDeleteCommand(product.Uid), CancellationToken.None);
 
         (await act.Should().ThrowAsync<ValidationException>())
-            .Which.Errors.Should().ContainKey(nameof(ProductDeleteCommand.Uid));
+            .Which.Errors[nameof(ProductDeleteCommand.Uid)]
+            .Should().Equal("Product cannot be deleted because it appears on one or more orders.");
         _productRepository.Verify(r => r.DeleteAsync(It.IsAny<Guid>()), Times.Never);
     }
 
     [Test]
-    public async Task Handle_ProductWithStockOnHand_ThrowsValidationExceptionAndDoesNotDelete()
+    public async Task ProductWithStockHistory_ThrowsWithStockHistoryMessage()
     {
-        var product = new Entities.Product { Id = 1 };
-        _productRepository.Setup(r => r.GetByUidAsync(product.Uid)).ReturnsAsync(product);
-        _stockRepository.Setup(r => r.AnyOnHandForProductAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var product = SetupProduct();
+        _movementRepository.Setup(r => r.AnyForProductAsync(product.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var act = () => _handler.Handle(new ProductDeleteCommand(product.Uid), CancellationToken.None);
 
         (await act.Should().ThrowAsync<ValidationException>())
-            .Which.Errors.Should().ContainKey(nameof(ProductDeleteCommand.Uid));
+            .Which.Errors[nameof(ProductDeleteCommand.Uid)]
+            .Should().Equal("This product has stock history and can't be deleted.");
         _productRepository.Verify(r => r.DeleteAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    private Entities.Product SetupProduct()
+    {
+        var product = new Entities.Product { Id = 1 };
+        _productRepository.Setup(r => r.GetByUidAsync(product.Uid)).ReturnsAsync(product);
+        return product;
     }
 }

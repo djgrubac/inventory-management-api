@@ -84,6 +84,22 @@ public class AddOrderItemCommandHandlerTests
         _orderRepository.Verify(r => r.UpdateAsync(It.IsAny<Entities.Order>()), Times.Never);
     }
 
+    [Test]
+    public async Task Handle_TransferWithReadOnlyDestination_ThrowsForbidden()
+    {
+        var order = new Entities.Order { Id = 1, Status = OrderStatus.Pending, Type = OrderType.Transfer, WarehouseId = 7, DestinationWarehouseId = 8 };
+        _orderRepository.Setup(r => r.GetByUidAsync(order.Uid)).ReturnsAsync(order);
+        var product = SetupProduct(price: 1m);
+        var handler = new AddOrderItemCommandHandler(_orderRepository.Object, _productRepository.Object,
+            TestAccess.Staff(5, (7, WarehousePermission.Write), (8, WarehousePermission.Read)));
+
+        var act = () => handler.Handle(new AddOrderItemCommand(order.Uid, product.Uid, 1), CancellationToken.None);
+
+        await act.Should().ThrowAsync<Inventory_Management.Application.Common.Exceptions.ForbiddenAccessException>()
+            .WithMessage("You need write access to both warehouses of this transfer.");
+        order.Items.Should().BeEmpty();
+    }
+
     private Entities.Order SetupOrder(OrderStatus status)
     {
         var order = new Entities.Order { Id = 1, Status = status };

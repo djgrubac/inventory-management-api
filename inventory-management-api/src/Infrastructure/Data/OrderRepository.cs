@@ -1,3 +1,4 @@
+using Inventory_Management.Application.Common.Exceptions;
 using Inventory_Management.Application.Common.Interfaces;
 using Inventory_Management.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,7 @@ public class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Warehouse)
+            .Include(o => o.DestinationWarehouse)
             .Include(o => o.Items)
             .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(o => o.Uid == uid);
@@ -31,6 +33,7 @@ public class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Warehouse)
+            .Include(o => o.DestinationWarehouse)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
             .FirstOrDefaultAsync(o => o.Id == id);
@@ -40,6 +43,7 @@ public class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Warehouse)
+            .Include(o => o.DestinationWarehouse)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
             .ToListAsync();
@@ -49,9 +53,11 @@ public class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(o => o.Warehouse)
+            .Include(o => o.DestinationWarehouse)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Product)
-            .Where(o => o.Warehouse.Uid == warehouseUid)
+            .Where(o => o.Warehouse.Uid == warehouseUid ||
+                        (o.DestinationWarehouse != null && o.DestinationWarehouse.Uid == warehouseUid))
             .ToListAsync();
     }
 
@@ -64,6 +70,14 @@ public class OrderRepository : IOrderRepository
     public async Task UpdateAsync(Order order)
     {
         _context.Orders.Update(order);
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another request changed the order, or completed or cancelled it, after it was read.
+            throw new ConflictException("The order changed at the same time. Please reload it and try again.");
+        }
     }
 }

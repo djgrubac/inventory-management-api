@@ -50,6 +50,8 @@
             services.AddScoped<IOrderRepository, OrderRepository>();
             services.AddScoped<IOrderItemRepository, OrderItemRepository>();
             services.AddScoped<IAppUserRepository, AppUserRepository>();
+            services.AddScoped<IStockLedger, StockLedger>();
+            services.AddScoped<IStockMovementRepository, StockMovementRepository>();
 
             var emailSection = configuration.GetSection(EmailOptions.SectionName);
             services.Configure<EmailOptions>(emailSection);

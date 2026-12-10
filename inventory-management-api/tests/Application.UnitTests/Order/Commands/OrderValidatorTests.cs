@@ -26,6 +26,44 @@ public class OrderValidatorTests
     }
 
     [Test]
+    public void OrderCreate_TransferToAnotherWarehouse_HasNoErrors()
+    {
+        new OrderCreateCommandValidator()
+            .TestValidate(new OrderCreateCommand(OrderType.Transfer, Guid.NewGuid(), Guid.NewGuid()))
+            .ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Test]
+    public void OrderCreate_TransferWithoutDestination_HasError()
+    {
+        new OrderCreateCommandValidator()
+            .TestValidate(new OrderCreateCommand(OrderType.Transfer, Guid.NewGuid()))
+            .ShouldHaveValidationErrorFor(c => c.DestinationWarehouseUid)
+            .WithErrorMessage("A transfer needs a destination warehouse.");
+    }
+
+    [Test]
+    public void OrderCreate_TransferToItsOwnWarehouse_HasError()
+    {
+        var warehouseUid = Guid.NewGuid();
+
+        new OrderCreateCommandValidator()
+            .TestValidate(new OrderCreateCommand(OrderType.Transfer, warehouseUid, warehouseUid))
+            .ShouldHaveValidationErrorFor(c => c.DestinationWarehouseUid)
+            .WithErrorMessage("A transfer's destination must be a different warehouse.");
+    }
+
+    [TestCase(OrderType.Incoming)]
+    [TestCase(OrderType.Outgoing)]
+    public void OrderCreate_NonTransferWithDestination_HasError(OrderType type)
+    {
+        new OrderCreateCommandValidator()
+            .TestValidate(new OrderCreateCommand(type, Guid.NewGuid(), Guid.NewGuid()))
+            .ShouldHaveValidationErrorFor(c => c.DestinationWarehouseUid)
+            .WithErrorMessage("Only transfers have a destination warehouse.");
+    }
+
+    [Test]
     public void AddItem_ValidCommand_HasNoErrors()
     {
         new AddOrderItemCommandValidator()

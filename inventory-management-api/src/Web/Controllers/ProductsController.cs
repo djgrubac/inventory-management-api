@@ -75,7 +75,7 @@ public class ProductsController: ControllerBase
     
     [HttpDelete("{uid:guid}")]
     [Authorize(Roles = Roles.Administrator)]
-    [SwaggerOperation(Summary = "Remove product", Description = "Delete a product. Refused with 400 if the product appears on an order or a warehouse still holds stock of it.")]
+    [SwaggerOperation(Summary = "Remove product", Description = "Delete a product. Refused with 400 if the product appears on an order or has stock history.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

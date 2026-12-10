@@ -26,7 +26,7 @@ public class StockDTO
                     Uid = entity.Product.Uid,
                     Name = entity.Product.Name ?? string.Empty,
                     Price = entity.Product.Price,
-                    StockQuantity = entity.Product.StockQuantity,
+                    StockQuantity = null,
                     Description = entity.Product.Description
                 },
                 Quantity = entity.Quantity

@@ -1,5 +1,7 @@
 using Ardalis.GuardClauses;
+using Inventory_Management.Application.Common.Exceptions;
 using Inventory_Management.Application.Common.Interfaces;
+using Inventory_Management.Application.Common.Models;
 using Inventory_Management.Domain.Enums;
 using Microsoft.Extensions.DependencyInjection.Order.Commands.ChangeStatus;
 using ValidationException = Inventory_Management.Application.Common.Exceptions.ValidationException;
@@ -10,138 +12,137 @@ namespace Inventory_Management.Application.UnitTests.Order.Commands;
 public class ChangeOrderStatusCommandHandlerTests
 {
     private Mock<IOrderRepository> _orderRepository = null!;
-    private Mock<IStockRepository> _stockRepository = null!;
-    private ChangeOrderStatusCommandHandler _handler = null!;
+    private Mock<IStockLedger> _ledger = null!;
+    private List<StockPosting> _posted = null!;
     private Entities.Warehouse _warehouse = null!;
+    private Entities.Warehouse _destination = null!;
 
     [SetUp]
     public void Setup()
     {
         _orderRepository = new Mock<IOrderRepository>();
-        _stockRepository = new Mock<IStockRepository>();
-        _handler = new ChangeOrderStatusCommandHandler(_orderRepository.Object, _stockRepository.Object, TestAccess.Administrator());
+        _posted = new List<StockPosting>();
+        _ledger = LedgerMock.Create(_posted);
         _warehouse = new Entities.Warehouse { Id = 7, Name = "Main" };
+        _destination = new Entities.Warehouse { Id = 8, Name = "East" };
     }
 
     [Test]
-    public async Task Handle_PendingToCancelled_UpdatesStatusWithoutTouchingStock()
+    public async Task CompleteIncoming_PostsReceiptPerLine()
+    {
+        var order = SetupOrder(OrderStatus.Pending, OrderType.Incoming, (CreateProduct(1), 5), (CreateProduct(2), 3));
+
+        await Handler().Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
+
+        _posted.Should().Equal(
+            new StockPosting(1, _warehouse.Id, 5, StockMovementType.Receipt, order.Id),
+            new StockPosting(2, _warehouse.Id, 3, StockMovementType.Receipt, order.Id));
+        order.Status.Should().Be(OrderStatus.Completed);
+        _ledger.Verify(l => l.CommitAsync(It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _orderRepository.Verify(r => r.UpdateAsync(It.IsAny<Entities.Order>()), Times.Never);
+    }
+
+    [Test]
+    public async Task CompleteOutgoing_PostsDispatchPerLine()
+    {
+        var order = SetupOrder(OrderStatus.Pending, OrderType.Outgoing, (CreateProduct(1), 4), (CreateProduct(2), 2));
+
+        await Handler().Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
+
+        _posted.Should().Equal(
+            new StockPosting(1, _warehouse.Id, -4, StockMovementType.Dispatch, order.Id),
+            new StockPosting(2, _warehouse.Id, -2, StockMovementType.Dispatch, order.Id));
+        order.Status.Should().Be(OrderStatus.Completed);
+    }
+
+    [Test]
+    public async Task Cancel_PostsNothing()
     {
         var order = SetupOrder(OrderStatus.Pending, OrderType.Outgoing, (CreateProduct(1), 2));
 
-        await _handler.Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Cancelled), CancellationToken.None);
+        await Handler().Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Cancelled), CancellationToken.None);
 
         order.Status.Should().Be(OrderStatus.Cancelled);
-        _orderRepository.Verify(r => r.UpdateAsync(order), Times.Once);
-        _stockRepository.VerifyNoOtherCalls();
-    }
-
-    [Test]
-    public async Task Handle_OrderNotFound_ThrowsNotFoundException()
-    {
-        var act = () => _handler.Handle(new ChangeOrderStatusCommand(Guid.NewGuid(), OrderStatus.Cancelled), CancellationToken.None);
-
-        await act.Should().ThrowAsync<NotFoundException>();
+        _posted.Should().BeEmpty();
+        _ledger.Verify(l => l.CommitAsync(It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [TestCase(OrderStatus.Completed)]
     [TestCase(OrderStatus.Cancelled)]
-    public async Task Handle_OrderAlreadyTerminal_ThrowsValidationException(OrderStatus status)
+    public async Task TerminalOrder_ThrowsValidation(OrderStatus status)
     {
         var order = SetupOrder(status, OrderType.Incoming, (CreateProduct(1), 2));
 
-        var act = () => _handler.Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Pending), CancellationToken.None);
+        var act = () => Handler().Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Pending), CancellationToken.None);
 
-        await act.Should().ThrowAsync<ValidationException>();
+        (await act.Should().ThrowAsync<ValidationException>())
+            .Which.Errors.Values.SelectMany(m => m).Should().Contain($"A {status} order cannot be changed.");
         order.Status.Should().Be(status);
-        _orderRepository.Verify(r => r.UpdateAsync(It.IsAny<Entities.Order>()), Times.Never);
+        _posted.Should().BeEmpty();
     }
 
     [Test]
-    public async Task Handle_CompleteEmptyOrder_ThrowsValidationException()
+    public async Task EmptyOrder_ThrowsValidation()
     {
         var order = SetupOrder(OrderStatus.Pending, OrderType.Incoming);
 
-        var act = () => _handler.Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
+        var act = () => Handler().Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
 
         await act.Should().ThrowAsync<ValidationException>();
         order.Status.Should().Be(OrderStatus.Pending);
     }
 
     [Test]
-    public async Task Handle_CompleteIncomingWithoutStock_AddsNewStock()
+    public async Task OrderNotFound_ThrowsNotFound()
     {
-        var product = CreateProduct(1);
-        var order = SetupOrder(OrderStatus.Pending, OrderType.Incoming, (product, 5));
-        Entities.Stock? added = null;
-        _stockRepository.Setup(r => r.AddAsync(It.IsAny<Entities.Stock>()))
-            .Callback<Entities.Stock>(s => added = s);
+        var act = () => Handler().Handle(new ChangeOrderStatusCommand(Guid.NewGuid(), OrderStatus.Cancelled), CancellationToken.None);
 
-        await _handler.Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
-
-        added.Should().NotBeNull();
-        added!.WarehouseId.Should().Be(_warehouse.Id);
-        added.ProductId.Should().Be(product.Id);
-        added.Quantity.Should().Be(5);
-        order.Status.Should().Be(OrderStatus.Completed);
-        _orderRepository.Verify(r => r.UpdateAsync(order), Times.Once);
+        await act.Should().ThrowAsync<NotFoundException>();
     }
 
     [Test]
-    public async Task Handle_CompleteIncomingWithExistingStock_IncreasesQuantity()
+    public async Task ReadOnlyWarehouse_ThrowsForbidden()
     {
-        var product = CreateProduct(1);
-        var order = SetupOrder(OrderStatus.Pending, OrderType.Incoming, (product, 5));
-        var stock = SetupStock(product, quantity: 10);
+        var order = SetupOrder(OrderStatus.Pending, OrderType.Incoming, (CreateProduct(1), 2));
+        var staff = TestAccess.Staff(5, (_warehouse.Id, WarehousePermission.Read));
 
-        await _handler.Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
+        var act = () => Handler(staff).Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
 
-        stock.Quantity.Should().Be(15);
-        _stockRepository.Verify(r => r.UpdateAsync(stock), Times.Once);
-        _stockRepository.Verify(r => r.AddAsync(It.IsAny<Entities.Stock>()), Times.Never);
-    }
-
-    [Test]
-    public async Task Handle_CompleteOutgoingWithEnoughStock_DecreasesQuantity()
-    {
-        var product = CreateProduct(1);
-        var order = SetupOrder(OrderStatus.Pending, OrderType.Outgoing, (product, 4));
-        var stock = SetupStock(product, quantity: 10);
-
-        await _handler.Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
-
-        stock.Quantity.Should().Be(6);
-        order.Status.Should().Be(OrderStatus.Completed);
-        _stockRepository.Verify(r => r.UpdateAsync(stock), Times.Once);
-    }
-
-    [Test]
-    public async Task Handle_CompleteOutgoingWithInsufficientStockOnLaterLine_ChangesNothing()
-    {
-        var first = CreateProduct(1);
-        var second = CreateProduct(2);
-        var order = SetupOrder(OrderStatus.Pending, OrderType.Outgoing, (first, 2), (second, 9));
-        var firstStock = SetupStock(first, quantity: 10);
-        var secondStock = SetupStock(second, quantity: 3);
-
-        var act = () => _handler.Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
-
-        await act.Should().ThrowAsync<ValidationException>();
-        firstStock.Quantity.Should().Be(10);
-        secondStock.Quantity.Should().Be(3);
+        await act.Should().ThrowAsync<ForbiddenAccessException>();
+        _posted.Should().BeEmpty();
         order.Status.Should().Be(OrderStatus.Pending);
-        _stockRepository.Verify(r => r.UpdateAsync(It.IsAny<Entities.Stock>()), Times.Never);
-        _orderRepository.Verify(r => r.UpdateAsync(It.IsAny<Entities.Order>()), Times.Never);
     }
 
     [Test]
-    public async Task Handle_CompleteOutgoingWithoutStock_ThrowsValidationException()
+    public async Task CompleteTransfer_PostsOutAndInPerLine()
     {
-        var order = SetupOrder(OrderStatus.Pending, OrderType.Outgoing, (CreateProduct(1), 1));
+        var order = SetupTransfer((CreateProduct(1), 4), (CreateProduct(2), 1));
 
-        var act = () => _handler.Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
+        await Handler().Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Completed), CancellationToken.None);
 
-        await act.Should().ThrowAsync<ValidationException>();
+        _posted.Should().Equal(
+            new StockPosting(1, _warehouse.Id, -4, StockMovementType.TransferOut, order.Id),
+            new StockPosting(1, _destination.Id, 4, StockMovementType.TransferIn, order.Id),
+            new StockPosting(2, _warehouse.Id, -1, StockMovementType.TransferOut, order.Id),
+            new StockPosting(2, _destination.Id, 1, StockMovementType.TransferIn, order.Id));
+        order.Status.Should().Be(OrderStatus.Completed);
     }
+
+    [Test]
+    public async Task Transfer_WithReadOnlyDestination_ThrowsForbidden()
+    {
+        var order = SetupTransfer((CreateProduct(1), 4));
+        var staff = TestAccess.Staff(5, (_warehouse.Id, WarehousePermission.Write), (_destination.Id, WarehousePermission.Read));
+
+        var act = () => Handler(staff).Handle(new ChangeOrderStatusCommand(order.Uid, OrderStatus.Cancelled), CancellationToken.None);
+
+        await act.Should().ThrowAsync<ForbiddenAccessException>()
+            .WithMessage("You need write access to both warehouses of this transfer.");
+        order.Status.Should().Be(OrderStatus.Pending);
+    }
+
+    private ChangeOrderStatusCommandHandler Handler(ICurrentUserAccess? access = null) =>
+        new(_orderRepository.Object, _ledger.Object, access ?? TestAccess.Administrator());
 
     private static Entities.Product CreateProduct(int id) =>
         new() { Id = id, Name = $"Product {id}", Price = 1m };
@@ -163,17 +164,11 @@ public class ChangeOrderStatusCommandHandlerTests
         return order;
     }
 
-    private Entities.Stock SetupStock(Entities.Product product, int quantity)
+    private Entities.Order SetupTransfer(params (Entities.Product Product, int Quantity)[] lines)
     {
-        var stock = new Entities.Stock
-        {
-            Product = product,
-            ProductId = product.Id,
-            Warehouse = _warehouse,
-            WarehouseId = _warehouse.Id,
-            Quantity = quantity
-        };
-        _stockRepository.Setup(r => r.GetAsync(_warehouse.Uid, product.Uid, It.IsAny<CancellationToken>())).ReturnsAsync(stock);
-        return stock;
+        var order = SetupOrder(OrderStatus.Pending, OrderType.Transfer, lines);
+        order.DestinationWarehouse = _destination;
+        order.DestinationWarehouseId = _destination.Id;
+        return order;
     }
 }

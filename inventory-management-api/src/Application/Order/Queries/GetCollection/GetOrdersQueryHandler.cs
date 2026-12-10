@@ -17,16 +17,12 @@ public class GetOrdersQueryHandler : IRequestHandler<GetOrdersQuery, GetOrdersRe
 
     public async Task<GetOrdersResult> Handle(GetOrdersQuery request, CancellationToken cancellationToken)
     {
-        var query = _orderRepository.Query();
+        var query = _orderRepository.Query().WhereReadable(_access);
 
-        if (!_access.IsAdministrator)
-        {
-            var warehouseIds = _access.ReadableWarehouseIds();
-            query = query.Where(o => warehouseIds.Contains(o.WarehouseId));
-        }
-
+        // A warehouse's orders include transfers into it.
         if (request.WarehouseUid.HasValue)
-            query = query.Where(o => o.Warehouse.Uid == request.WarehouseUid.Value);
+            query = query.Where(o => o.Warehouse.Uid == request.WarehouseUid.Value ||
+                                     (o.DestinationWarehouse != null && o.DestinationWarehouse.Uid == request.WarehouseUid.Value));
 
         if (request.Type.HasValue)
             query = query.Where(o => o.Type == request.Type.Value);

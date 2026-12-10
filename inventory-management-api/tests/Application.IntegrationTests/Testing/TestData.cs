@@ -12,7 +12,6 @@ public static class TestData
         Name = name,
         Price = price,
         Category = category,
-        StockQuantity = 0,
         Description = $"{name} description"
     };
 
@@ -29,6 +28,28 @@ public static class TestData
         Product = product,
         Warehouse = warehouse,
         Quantity = quantity
+    };
+
+    public static StockMovement Movement(
+        Product product,
+        Warehouse warehouse,
+        int sequence,
+        int quantity,
+        StockMovementType type,
+        int balanceAfter,
+        DateTimeOffset occurredAt,
+        Order? order = null,
+        string? createdBy = null) => new()
+    {
+        Product = product,
+        Warehouse = warehouse,
+        Sequence = sequence,
+        Quantity = quantity,
+        Type = type,
+        BalanceAfter = balanceAfter,
+        OccurredAt = occurredAt,
+        Order = order,
+        CreatedBy = createdBy
     };
 
     public static Order Order(
@@ -50,6 +71,20 @@ public static class TestData
             order.Items.Add(new OrderItem { Product = product, Quantity = quantity, Price = product.Price });
 
         order.TotalPrice = order.Items.Sum(i => i.Price * i.Quantity);
+        return order;
+    }
+
+    // A transfer from source to destination. Its own builder, because a destination parameter
+    // on Order would sit before the params items and break every positional caller.
+    public static Order Transfer(
+        Warehouse source,
+        Warehouse destination,
+        OrderStatus status = OrderStatus.Pending,
+        DateTimeOffset? created = null,
+        params (Product Product, int Quantity)[] items)
+    {
+        var order = Order(source, OrderType.Transfer, status, created, items);
+        order.DestinationWarehouse = destination;
         return order;
     }
 }

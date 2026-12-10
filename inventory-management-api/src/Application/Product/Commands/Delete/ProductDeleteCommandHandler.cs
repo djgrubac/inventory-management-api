@@ -9,16 +9,16 @@ public class ProductDeleteCommandHandler:IRequestHandler<ProductDeleteCommand>
 {
     private readonly IBaseRepository<Entities.Product> _productRepository;
     private readonly IOrderItemRepository _orderItemRepository;
-    private readonly IStockRepository _stockRepository;
+    private readonly IStockMovementRepository _movementRepository;
 
     public ProductDeleteCommandHandler(
         IBaseRepository<Entities.Product> productRepository,
         IOrderItemRepository orderItemRepository,
-        IStockRepository stockRepository)
+        IStockMovementRepository movementRepository)
     {
         _productRepository = productRepository;
         _orderItemRepository = orderItemRepository;
-        _stockRepository = stockRepository;
+        _movementRepository = movementRepository;
     }
 
     public async Task Handle(ProductDeleteCommand request, CancellationToken cancellationToken)
@@ -29,16 +29,16 @@ public class ProductDeleteCommandHandler:IRequestHandler<ProductDeleteCommand>
             throw new KeyNotFoundException($"Product with Uid {request.Uid} not found.");
         }
 
-        // Order lines are history and the FK is Restrict, so refuse up front instead of surfacing a DbUpdateException
+        // Order lines and stock movements are history and their FKs are Restrict, so refuse up front
+        // instead of surfacing a DbUpdateException. Any stock on hand has movements, so this covers it too.
         if (await _orderItemRepository.AnyForProductAsync(product.Id, cancellationToken))
         {
             throw new ValidationException(nameof(request.Uid), "Product cannot be deleted because it appears on one or more orders.");
         }
 
-        // Empty stock rows cascade with the product, but stock on hand must be cleared first
-        if (await _stockRepository.AnyOnHandForProductAsync(product.Id, cancellationToken))
+        if (await _movementRepository.AnyForProductAsync(product.Id, cancellationToken))
         {
-            throw new ValidationException(nameof(request.Uid), "Product cannot be deleted while a warehouse still holds stock of it.");
+            throw new ValidationException(nameof(request.Uid), "This product has stock history and can't be deleted.");
         }
 
         await _productRepository.DeleteAsync(request.Uid);

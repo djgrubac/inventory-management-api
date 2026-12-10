@@ -17,16 +17,10 @@ WITH item_totals AS (
     SELECT "OrderId", sum("Price" * "Quantity") AS total, count(*) AS lines
       FROM "OrderItems" GROUP BY "OrderId"
 ),
--- every completed stock movement, signed (+ incoming / - outgoing)
-moves AS (
-    SELECT o."Id" AS order_id, o."WarehouseId", i."ProductId", o."LastModified", o."Type",
-           CASE o."Type" WHEN 1 THEN i."Quantity" ELSE -i."Quantity" END AS delta
-      FROM "OrderItems" i
-      JOIN "Orders" o   ON o."Id" = i."OrderId" AND o."Status" = 3
-      JOIN "Products" p ON p."Id" = i."ProductId" AND p."Description" LIKE 'SKU %'   -- seeded products
-),
-balance AS (
-    SELECT "WarehouseId", "ProductId", sum(delta) AS qty FROM moves GROUP BY 1, 2
+-- per stock (product + warehouse): what its movements add up to
+ledger AS (
+    SELECT "ProductId", "WarehouseId", sum("Quantity") AS qty, count(*) AS n, max("Sequence") AS last_seq
+      FROM "StockMovements" GROUP BY 1, 2
 )
 SELECT 'order total <> sum(items)' AS rule, count(*) AS violations
   FROM "Orders" o LEFT JOIN item_totals t ON t."OrderId" = o."Id"
@@ -41,26 +35,64 @@ SELECT 'same product twice in one order', count(*)
 UNION ALL
 SELECT 'item quantity <= 0', count(*) FROM "OrderItems" WHERE "Quantity" <= 0
 UNION ALL
-SELECT 'unknown status / type', count(*) FROM "Orders" WHERE "Status" NOT IN (2, 3, 4) OR "Type" NOT IN (1, 2)
+SELECT 'unknown status / type', count(*) FROM "Orders" WHERE "Status" NOT IN (2, 3, 4) OR "Type" NOT IN (1, 2, 3)
+UNION ALL
+-- Transfers (type 3) and only transfers have a destination, and it differs from the source.
+SELECT 'transfer destination rule', count(*) FROM "Orders"
+ WHERE ("Type" = 3) <> ("DestinationWarehouseId" IS NOT NULL) OR "DestinationWarehouseId" = "WarehouseId"
 UNION ALL
 SELECT 'duplicate stock rows', count(*)
   FROM (SELECT 1 FROM "Stocks" GROUP BY "WarehouseId", "ProductId" HAVING count(*) > 1) x
 UNION ALL
 SELECT 'negative stock', count(*) FROM "Stocks" WHERE "Quantity" < 0
 UNION ALL
--- replay completed movements in time order (deliveries first on ties):
--- stock may never dip below zero
+-- seeded products have no opening balances, so their history may never dip below zero
 SELECT 'stock below zero at some point (seeded products)', count(*)
-  FROM (SELECT sum(delta) OVER (PARTITION BY "WarehouseId", "ProductId"
-                                ORDER BY "LastModified", "Type", order_id) AS running
-          FROM moves) r
- WHERE r.running < 0
+  FROM "StockMovements" m JOIN "Products" p ON p."Id" = m."ProductId" AND p."Description" LIKE 'SKU %'
+ WHERE m."BalanceAfter" < 0
 UNION ALL
-SELECT 'stock <> completed in - out (seeded products)', count(*)
-  FROM balance b
-  FULL JOIN (SELECT s.* FROM "Stocks" s JOIN "Products" p ON p."Id" = s."ProductId" AND p."Description" LIKE 'SKU %') s
-         ON s."WarehouseId" = b."WarehouseId" AND s."ProductId" = b."ProductId"
- WHERE COALESCE(s."Quantity", 0) <> COALESCE(b.qty, 0);
+-- ---- stock ledger ----
+SELECT 'stock <> sum(movements)', count(*)
+  FROM "Stocks" s
+  FULL JOIN ledger l ON l."ProductId" = s."ProductId" AND l."WarehouseId" = s."WarehouseId"
+ WHERE COALESCE(s."Quantity", 0) <> COALESCE(l.qty, 0)
+UNION ALL
+SELECT 'last sequence <> movement count', count(*)
+  FROM "Stocks" s
+  LEFT JOIN ledger l ON l."ProductId" = s."ProductId" AND l."WarehouseId" = s."WarehouseId"
+ WHERE s."LastMovementSequence" <> COALESCE(l.n, 0) OR s."LastMovementSequence" <> COALESCE(l.last_seq, 0)
+UNION ALL
+SELECT 'balance chain broken', count(*)
+  FROM (SELECT "BalanceAfter", "Quantity",
+               COALESCE(lag("BalanceAfter") OVER (PARTITION BY "ProductId", "WarehouseId" ORDER BY "Sequence"), 0) AS before
+          FROM "StockMovements") m
+ WHERE m."BalanceAfter" <> m.before + m."Quantity"
+UNION ALL
+SELECT 'last balance <> stock', count(*)
+  FROM "Stocks" s
+  JOIN "StockMovements" m ON m."ProductId" = s."ProductId" AND m."WarehouseId" = s."WarehouseId"
+                         AND m."Sequence" = s."LastMovementSequence"
+ WHERE m."BalanceAfter" <> s."Quantity"
+UNION ALL
+SELECT 'zero-quantity movement', count(*) FROM "StockMovements" WHERE "Quantity" = 0
+UNION ALL
+SELECT 'movement without stock row', count(*)
+  FROM ledger l
+  LEFT JOIN "Stocks" s ON s."ProductId" = l."ProductId" AND s."WarehouseId" = l."WarehouseId"
+ WHERE s."Id" IS NULL
+UNION ALL
+-- incoming / outgoing lines move one stock, transfer lines move two (out of the source, into the destination)
+SELECT 'completed order line without its movements', count(*)
+  FROM "OrderItems" i
+  JOIN "Orders" o ON o."Id" = i."OrderId" AND o."Status" = 3
+  LEFT JOIN (SELECT "OrderId", "ProductId", count(*) AS n
+               FROM "StockMovements" WHERE "OrderId" IS NOT NULL GROUP BY 1, 2) m
+         ON m."OrderId" = i."OrderId" AND m."ProductId" = i."ProductId"
+ WHERE COALESCE(m.n, 0) <> CASE o."Type" WHEN 3 THEN 2 ELSE 1 END
+UNION ALL
+SELECT 'movement on an order that is not completed', count(*)
+  FROM "StockMovements" m JOIN "Orders" o ON o."Id" = m."OrderId"
+ WHERE o."Status" <> 3;
 
 \echo '=== Orders per year, type and status (Type 1=Incoming 2=Outgoing, Status 2=Pending 3=Completed 4=Cancelled)'
 SELECT extract(year FROM "Created")::int AS year, "Type", "Status", count(*) AS orders,

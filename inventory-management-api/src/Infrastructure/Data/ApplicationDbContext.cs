@@ -12,12 +12,44 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Category> Categories { get; set; }
     public DbSet<Warehouse> Warehouses { get; set; }
     public DbSet<Stock> Stocks { get; set; }
+    public DbSet<StockMovement> StockMovements { get; set; }
     public DbSet<Order> Orders { get; set; }
     public DbSet<OrderItem> OrderItems { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
     public DbSet<AppRole> AppRoles { get; set; }
     public DbSet<UserWarehousePermission> UserWarehousePermissions { get; set; }
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options) {}
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        BumpChangedOrderVersions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        BumpChangedOrderVersions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // Every save that changes an order or its lines makes a new version of the order. Version is a
+    // concurrency token, so a request working from an older read fails to save instead of overwriting
+    // a change made meanwhile, such as cancelling or editing an order another request just completed.
+    private void BumpChangedOrderVersions()
+    {
+        ChangeTracker.DetectChanges();
+        var ordersWithChangedLines = ChangeTracker.Entries<OrderItem>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity.OrderId)
+            .ToHashSet();
+
+        foreach (var entry in ChangeTracker.Entries<Order>())
+        {
+            if (entry.State == EntityState.Modified ||
+                (entry.State == EntityState.Unchanged && ordersWithChangedLines.Contains(entry.Entity.Id)))
+                entry.Entity.Version++;
+        }
+    }
     
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -62,6 +94,33 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .WithMany()
             .HasForeignKey(s => s.ProductId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Entity<Order>(entity =>
+        {
+            // A transfer's destination: a warehouse with orders pointing at it can't be deleted.
+            entity.HasOne(o => o.DestinationWarehouse)
+                .WithMany()
+                .HasForeignKey(o => o.DestinationWarehouseId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.Property(o => o.Version).IsConcurrencyToken();
+        });
+
+        builder.Entity<StockMovement>(entity =>
+        {
+            entity.ToTable("StockMovements");
+            entity.Property(m => m.Type).HasConversion<string>();
+            entity.Property(m => m.Reason).HasConversion<string>();
+            // One sequence per product and warehouse: a second change that read the same
+            // LastMovementSequence fails here instead of being saved on top of the first.
+            entity.HasIndex(m => new { m.ProductId, m.WarehouseId, m.Sequence }).IsUnique();
+            // The item card reads one product's movements in time order.
+            entity.HasIndex(m => new { m.ProductId, m.OccurredAt });
+
+            // Movements are history: they're never deleted, so nothing they point to can be deleted either.
+            entity.HasOne(m => m.Product).WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(m => m.Warehouse).WithMany().HasForeignKey(m => m.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(m => m.Order).WithMany().HasForeignKey(m => m.OrderId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         builder.Entity<Category>(entity =>
         {
