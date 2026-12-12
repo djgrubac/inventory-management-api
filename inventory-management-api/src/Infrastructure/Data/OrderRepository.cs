@@ -49,18 +49,6 @@ public class OrderRepository : IOrderRepository
             .ToListAsync();
     }
 
-    public async Task<IEnumerable<Order>> GetByWarehouseUidAsync(Guid warehouseUid)
-    {
-        return await _context.Orders
-            .Include(o => o.Warehouse)
-            .Include(o => o.DestinationWarehouse)
-            .Include(o => o.Items)
-                .ThenInclude(i => i.Product)
-            .Where(o => o.Warehouse.Uid == warehouseUid ||
-                        (o.DestinationWarehouse != null && o.DestinationWarehouse.Uid == warehouseUid))
-            .ToListAsync();
-    }
-
     public async Task AddAsync(Order order)
     {
         await _context.Orders.AddAsync(order);

@@ -217,7 +217,6 @@ public class CompleteOrderTests : IntegrationTestBase
         public IQueryable<Order> Query() => inner.Query();
         public Task<Order?> GetByIdAsync(int id) => inner.GetByIdAsync(id);
         public Task<IEnumerable<Order>> GetAllAsync() => inner.GetAllAsync();
-        public Task<IEnumerable<Order>> GetByWarehouseUidAsync(Guid warehouseUid) => inner.GetByWarehouseUidAsync(warehouseUid);
         public Task AddAsync(Order order) => inner.AddAsync(order);
         public Task UpdateAsync(Order order) => inner.UpdateAsync(order);
     }

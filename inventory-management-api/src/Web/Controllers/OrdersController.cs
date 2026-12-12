@@ -63,16 +63,6 @@ public class OrdersController : ControllerBase
         return Ok(order);
     }
     
-    [HttpGet("warehouse/{warehouseUid}")]
-    [ProducesResponseType(typeof(IEnumerable<OrderDTO>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetOrdersByWarehouse(Guid warehouseUid)
-    {
-        var query = new GetOrdersByWarehouseQuery(warehouseUid);
-        var orders = await _mediator.Send(query);
-        
-        return Ok(orders);
-    }
-    
     [HttpGet("{orderUid}/items")]
     [ProducesResponseType(typeof(IEnumerable<OrderItemDTO>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOrderItems(Guid orderUid)
