@@ -43,6 +43,9 @@ namespace Inventory_Management.Infrastructure.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
+                    b.HasIndex("Uid")
+                        .IsUnique();
+
                     b.ToTable("Roles", (string)null);
 
                     b.HasData(
@@ -110,6 +113,12 @@ namespace Inventory_Management.Infrastructure.Migrations
 
                     b.HasIndex("RoleId");
 
+                    b.HasIndex("Uid")
+                        .IsUnique();
+
+                    b.HasIndex("Created", "Id")
+                        .IsDescending();
+
                     b.ToTable("Users", (string)null);
                 });
 
@@ -141,6 +150,9 @@ namespace Inventory_Management.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Uid")
+                        .IsUnique();
 
                     b.ToTable("Categories", (string)null);
                 });
@@ -191,7 +203,13 @@ namespace Inventory_Management.Infrastructure.Migrations
 
                     b.HasIndex("DestinationWarehouseId");
 
+                    b.HasIndex("Uid")
+                        .IsUnique();
+
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("Created", "Id")
+                        .IsDescending();
 
                     b.ToTable("Orders");
                 });
@@ -236,6 +254,9 @@ namespace Inventory_Management.Infrastructure.Migrations
                     b.HasIndex("OrderId");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("Uid")
+                        .IsUnique();
 
                     b.ToTable("OrderItems");
                 });
@@ -282,6 +303,9 @@ namespace Inventory_Management.Infrastructure.Migrations
 
                     b.HasIndex("CategoryId");
 
+                    b.HasIndex("Uid")
+                        .IsUnique();
+
                     b.ToTable("Products");
                 });
 
@@ -324,7 +348,11 @@ namespace Inventory_Management.Infrastructure.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.HasIndex("WarehouseId");
+                    b.HasIndex("Uid")
+                        .IsUnique();
+
+                    b.HasIndex("WarehouseId", "ProductId")
+                        .IsUnique();
 
                     b.ToTable("Stocks");
                 });
@@ -378,6 +406,9 @@ namespace Inventory_Management.Infrastructure.Migrations
 
                     b.HasIndex("OrderId");
 
+                    b.HasIndex("Uid")
+                        .IsUnique();
+
                     b.HasIndex("WarehouseId");
 
                     b.HasIndex("ProductId", "OccurredAt");
@@ -423,6 +454,9 @@ namespace Inventory_Management.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Uid")
+                        .IsUnique();
+
                     b.HasIndex("WarehouseId");
 
                     b.HasIndex("UserId", "WarehouseId")
@@ -467,6 +501,9 @@ namespace Inventory_Management.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Uid")
+                        .IsUnique();
 
                     b.ToTable("Warehouses");
                 });

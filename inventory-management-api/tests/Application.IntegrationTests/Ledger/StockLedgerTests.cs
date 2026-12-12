@@ -126,6 +126,27 @@ public class StockLedgerTests : IntegrationTestBase
     }
 
     [Test]
+    public async Task Commit_WhenAnotherWriterCreatesTheSameStockRow_RetriesAndSucceeds()
+    {
+        var ledger = Ledger(CreateContext());
+        var runs = 0;
+
+        await ledger.CommitAsync(async ct =>
+        {
+            runs++;
+            await ledger.PostAsync(Receipt(5), ct);
+            if (runs == 1)
+                await SeedAsync(new Stock { ProductId = _hammer.Id, WarehouseId = _main.Id });
+        }, CancellationToken.None);
+
+        runs.Should().Be(2);
+        var check = CreateContext();
+        var stock = await check.Stocks.SingleAsync();
+        (stock.Quantity, stock.LastMovementSequence).Should().Be((5, 1));
+        (await check.StockMovements.SingleAsync()).BalanceAfter.Should().Be(5);
+    }
+
+    [Test]
     public async Task Commit_WhenTheCollisionRepeats_ThrowsConflictException()
     {
         var ledger = Ledger(CreateContext());

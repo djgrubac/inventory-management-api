@@ -1,6 +1,7 @@
 ﻿using System.Reflection;
 using Inventory_Management.Application.Common.Interfaces;
 using RoleNames = Inventory_Management.Domain.Constants.Roles;
+using Inventory_Management.Domain.Common;
 using Inventory_Management.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -87,13 +88,19 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             .HasForeignKey(i => i.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Stock rows are current state, not history, so empty ones may cascade with the product.
-        // ProductDeleteCommandHandler refuses the delete while any warehouse still holds stock.
-        builder.Entity<Stock>()
-            .HasOne(s => s.Product)
-            .WithMany()
-            .HasForeignKey(s => s.ProductId)
-            .OnDelete(DeleteBehavior.Cascade);
+        builder.Entity<Stock>(entity =>
+        {
+            // One stock row per warehouse and product. StockLedger retries when two first postings
+            // for the same pair both insert a row; see StockLedger.IsStockCollision.
+            entity.HasIndex(s => new { s.WarehouseId, s.ProductId }).IsUnique();
+
+            // Stock rows are current state, not history, so empty ones may cascade with the product.
+            // ProductDeleteCommandHandler refuses the delete while any warehouse still holds stock.
+            entity.HasOne(s => s.Product)
+                .WithMany()
+                .HasForeignKey(s => s.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
 
         builder.Entity<Order>(entity =>
         {
@@ -103,6 +110,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 .HasForeignKey(o => o.DestinationWarehouseId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.Property(o => o.Version).IsConcurrencyToken();
+            // The orders list pages newest first, with Id breaking ties (GetOrdersQueryHandler).
+            entity.HasIndex(o => new { o.Created, o.Id }).IsDescending();
         });
 
         builder.Entity<StockMovement>(entity =>
@@ -144,6 +153,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
         {
             entity.ToTable("Users");
             entity.HasIndex(u => u.Auth0UserId).IsUnique();
+            // The users list pages newest first, with Id breaking ties (GetUsersQueryHandler).
+            entity.HasIndex(u => new { u.Created, u.Id }).IsDescending();
             entity.HasOne(u => u.Role)
                 .WithMany()
                 .HasForeignKey(u => u.RoleId)
@@ -164,5 +175,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
                 .HasForeignKey(p => p.WarehouseId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        // The API finds every entity by its Uid, never by Id, so each table gets a unique index on it.
+        foreach (var entityType in builder.Model.GetEntityTypes()
+                     .Where(t => t.BaseType == null && typeof(BaseEntity).IsAssignableFrom(t.ClrType)))
+        {
+            builder.Entity(entityType.ClrType).HasIndex(nameof(BaseEntity.Uid)).IsUnique();
+        }
     }
 }
