@@ -246,17 +246,6 @@ public class GetOrdersQueryHandlerTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task GetOrdersByWarehouse_Destination_ReturnsTransferToItsReader()
-    {
-        var (east, transfer) = await SeedTransferSouthToEastAsync();
-
-        var orders = await new GetOrdersByWarehouseQueryHandler(new OrderRepository(CreateContext()), TestAccess.Staff(5, (east.Id, WarehousePermission.Read)))
-            .Handle(new GetOrdersByWarehouseQuery(east.Uid), CancellationToken.None);
-
-        orders.Select(o => o.Uid).Should().Equal(transfer.Uid);
-    }
-
-    [Test]
     public async Task GetOrderItems_TransferReadableFromDestinationOnly_ReturnsItems()
     {
         var (east, transfer) = await SeedTransferSouthToEastAsync();

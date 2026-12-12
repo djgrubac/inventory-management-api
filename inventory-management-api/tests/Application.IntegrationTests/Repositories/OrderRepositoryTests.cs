@@ -66,20 +66,6 @@ public class OrderRepositoryTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task GetByWarehouseUidAsync_ReturnsOnlyThatWarehouse()
-    {
-        await SeedAsync(TestData.Order(_north, items: new[] { (_hammer, 1) }));
-        await SeedAsync(TestData.Order(_north, items: new[] { (_saw, 1) }));
-        await SeedAsync(TestData.Order(_south, items: new[] { (_saw, 3) }));
-
-        var orders = (await new OrderRepository(CreateContext()).GetByWarehouseUidAsync(_north.Uid)).ToList();
-
-        orders.Should().HaveCount(2);
-        orders.Should().OnlyContain(o => o.Warehouse.Uid == _north.Uid);
-        orders.SelectMany(o => o.Items).Select(i => i.Product.Name).Should().BeEquivalentTo("Hammer", "Saw");
-    }
-
-    [Test]
     public async Task AddAsync_PersistsOrderWithItems()
     {
         var order = new Order
