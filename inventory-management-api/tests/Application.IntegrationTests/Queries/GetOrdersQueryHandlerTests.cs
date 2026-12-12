@@ -264,8 +264,12 @@ public class GetOrdersQueryHandlerTests : IntegrationTestBase
         return (east, transfer);
     }
 
-    private async Task<GetOrdersResult> Handle(GetOrdersQuery query, TestAccess? access = null) =>
-        await new GetOrdersQueryHandler(new OrderRepository(CreateContext()), access ?? TestAccess.Administrator()).Handle(query, CancellationToken.None);
+    private async Task<GetOrdersResult> Handle(GetOrdersQuery query, TestAccess? access = null)
+    {
+        var context = CreateContext();
+        return await new GetOrdersQueryHandler(new OrderRepository(context), new WarehouseRepository(context), access ?? TestAccess.Administrator())
+            .Handle(query, CancellationToken.None);
+    }
 
     private static IEnumerable<Guid> Uids(GetOrdersResult result) => result.Orders!.Select(o => o.Uid);
 

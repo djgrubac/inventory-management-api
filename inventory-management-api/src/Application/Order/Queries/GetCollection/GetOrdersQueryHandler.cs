@@ -1,17 +1,24 @@
 using Inventory_Management.Application.Common.Interfaces;
 using Inventory_Management.Application.Common.Models;
 using Inventory_Management.Application.Common.Security;
+using InventoryManagement.Core.Interfaces;
+using Entities = Inventory_Management.Domain.Entities;
 
 namespace Microsoft.Extensions.DependencyInjection.Order.Queries.GetCollection;
 
 public class GetOrdersQueryHandler : IRequestHandler<GetOrdersQuery, GetOrdersResult>
 {
     private readonly IOrderRepository _orderRepository;
+    private readonly IBaseRepository<Entities.Warehouse> _warehouseRepository;
     private readonly ICurrentUserAccess _access;
 
-    public GetOrdersQueryHandler(IOrderRepository orderRepository, ICurrentUserAccess access)
+    public GetOrdersQueryHandler(
+        IOrderRepository orderRepository,
+        IBaseRepository<Entities.Warehouse> warehouseRepository,
+        ICurrentUserAccess access)
     {
         _orderRepository = orderRepository;
+        _warehouseRepository = warehouseRepository;
         _access = access;
     }
 
@@ -19,10 +26,16 @@ public class GetOrdersQueryHandler : IRequestHandler<GetOrdersQuery, GetOrdersRe
     {
         var query = _orderRepository.Query().WhereReadable(_access);
 
-        // A warehouse's orders include transfers into it.
+        // A warehouse's orders include transfers into it. Resolve the id first: an OR on the Uids of
+        // two joined warehouses can't use an index on Orders, while an OR on its own columns can.
         if (request.WarehouseUid.HasValue)
-            query = query.Where(o => o.Warehouse.Uid == request.WarehouseUid.Value ||
-                                     (o.DestinationWarehouse != null && o.DestinationWarehouse.Uid == request.WarehouseUid.Value));
+        {
+            var warehouse = await _warehouseRepository.GetByUidAsync(request.WarehouseUid.Value);
+            if (warehouse == null)
+                return new GetOrdersResult { Orders = [], PageNumber = request.PageNumber, PageSize = request.PageSize };
+
+            query = query.Where(o => o.WarehouseId == warehouse.Id || o.DestinationWarehouseId == warehouse.Id);
+        }
 
         if (request.Type.HasValue)
             query = query.Where(o => o.Type == request.Type.Value);

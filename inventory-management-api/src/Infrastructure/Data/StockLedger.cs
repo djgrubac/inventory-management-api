@@ -11,6 +11,7 @@ namespace Inventory_Management.Infrastructure.Data;
 public class StockLedger : IStockLedger
 {
     private const string SequenceIndex = "IX_StockMovements_ProductId_WarehouseId_Sequence";
+    private const string StockRowIndex = "IX_Stocks_WarehouseId_ProductId";
 
     private readonly ApplicationDbContext _context;
     private readonly IUser _user;
@@ -81,11 +82,11 @@ public class StockLedger : IStockLedger
                 await _context.SaveChangesAsync(cancellationToken);
                 return;
             }
-            catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || IsSequenceCollision(ex))
+            catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || IsStockCollision(ex))
             {
-                // Another request saved a movement for the same stock, or changed an order we read,
-                // after we read it. Start over from fresh data once; if it happens again, let the
-                // caller try later.
+                // Another request saved a movement for the same stock, created the same stock row,
+                // or changed an order we read, after we read it. Start over from fresh data once;
+                // if it happens again, let the caller try later.
                 _context.ChangeTracker.Clear();
                 if (attempt == 2)
                     throw new ConflictException("Stock changed at the same time. Please try again.");
@@ -98,10 +99,15 @@ public class StockLedger : IStockLedger
         _context.Stocks.Local.FirstOrDefault(s => s.ProductId == productId && s.WarehouseId == warehouseId)
         ?? await _context.Stocks.FirstOrDefaultAsync(s => s.ProductId == productId && s.WarehouseId == warehouseId, cancellationToken);
 
-    private static bool IsSequenceCollision(DbUpdateException ex) => ex.InnerException switch
+    // A unique clash on the movement sequence, or on the one-row-per-stock index when two requests
+    // create the same stock row (EF inserts movements first today, so that one is the fallback).
+    private static bool IsStockCollision(DbUpdateException ex) => ex.InnerException switch
     {
-        PostgresException pg => pg.SqlState == PostgresErrorCodes.UniqueViolation && pg.ConstraintName == SequenceIndex,
-        SqliteException sqlite => sqlite.SqliteExtendedErrorCode == 2067 && sqlite.Message.Contains("StockMovements.Sequence"),
+        PostgresException pg => pg.SqlState == PostgresErrorCodes.UniqueViolation &&
+                                pg.ConstraintName is SequenceIndex or StockRowIndex,
+        SqliteException sqlite => sqlite.SqliteExtendedErrorCode == 2067 &&
+                                  (sqlite.Message.Contains("StockMovements.Sequence") ||
+                                   sqlite.Message.Contains("Stocks.WarehouseId, Stocks.ProductId")),
         _ => false
     };
 }
