@@ -22,13 +22,13 @@ public class ProductsController: ControllerBase
     }
     
     [HttpGet]
-    [SwaggerOperation(Summary = "Get all products", Description = "Retrieve a list of all products.")]
+    [SwaggerOperation(Summary = "Get products", Description = "A page of products, filtered by search, category and stock total.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> GetProducts()
+    public async Task<ActionResult<GetProductsResult>> GetProducts([FromQuery] GetProductsQuery query)
     {
-        var products = await _mediator.Send(new GetProductsQuery());
-        return Ok(products);
+        return Ok(await _mediator.Send(query));
     }
 
     [HttpGet("{uid}")]
