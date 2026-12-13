@@ -37,6 +37,16 @@ public class GetProductsQueryHandlerTests : IntegrationTestBase
         var result = await Handle(new GetProductsQuery(), TestAccess.Administrator());
 
         Totals(result).Should().Equal(("Hammer", 10), ("Rake", 12), ("Saw", 0));
+        // The edit form is filled from these rows, so every field must come through.
+        result.Products[1].Should().BeEquivalentTo(new
+        {
+            _rake.Uid,
+            Name = "Rake",
+            CategoryUid = _garden.Uid,
+            Price = (decimal?)_rake.Price,
+            StockQuantity = (int?)12,
+            Description = "Steel tines"
+        });
         result.TotalCount.Should().Be(3);
         result.PageNumber.Should().Be(1);
         result.PageSize.Should().Be(10);
@@ -57,6 +67,8 @@ public class GetProductsQueryHandlerTests : IntegrationTestBase
         var admin = TestAccess.Administrator();
 
         Names(await Handle(new GetProductsQuery { Search = " ham " }, admin)).Should().Equal("Hammer");
+        // Saw has no description, so only its name can match.
+        Names(await Handle(new GetProductsQuery { Search = "saw" }, admin)).Should().Equal("Saw");
         Names(await Handle(new GetProductsQuery { Search = "STEEL" }, admin)).Should().Equal("Rake");
         Names(await Handle(new GetProductsQuery { Search = "tines" }, admin)).Should().Equal("Rake");
     }
