@@ -1,16 +1,22 @@
+using Inventory_Management.Application.Common.Interfaces;
 using Inventory_Management.Domain.Entities;
 using InventoryManagement.Core.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inventory_Management.Infrastructure.Data;
 
-public class ProductRepository:IBaseRepository<Product>
+public class ProductRepository : IProductRepository
 {
     private readonly ApplicationDbContext _context;
 
     public ProductRepository(ApplicationDbContext context)
     {
         _context = context;
+    }
+
+    public IQueryable<Product> Query()
+    {
+        return _context.Products.AsNoTracking();
     }
 
     public async Task<Product?> GetByUidAsync(Guid uid)

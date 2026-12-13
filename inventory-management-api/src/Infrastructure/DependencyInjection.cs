@@ -43,7 +43,8 @@
             services.AddAuthorization(options =>
                 options.AddPolicy(Policies.CanPurge, policy => policy.RequireRole(Roles.Administrator)));
 
-            services.AddScoped<IBaseRepository<Entities.Product>, ProductRepository>();
+            services.AddScoped<IProductRepository, ProductRepository>();
+            services.AddScoped<IBaseRepository<Entities.Product>>(sp => sp.GetRequiredService<IProductRepository>());
             services.AddScoped<ICategoryRepository, CategoryRepository>();
             services.AddScoped<IBaseRepository<Entities.Warehouse>, WarehouseRepository>();
             services.AddScoped<IStockRepository, StockRepository>();
