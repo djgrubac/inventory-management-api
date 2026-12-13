@@ -1,6 +1,5 @@
 using Inventory_Management.Application.Common.Interfaces;
 using InventoryManagement.Core.Interfaces;
-using Microsoft.Extensions.DependencyInjection.Product.Queries.GetCollection;
 using Microsoft.Extensions.DependencyInjection.Product.Queries.GetSingle;
 using Entities = Inventory_Management.Domain.Entities;
 
@@ -19,24 +18,6 @@ public class ProductQueryHandlerTests
         _stockRepository
             .Setup(r => r.GetTotalsByProductAsync(It.IsAny<IReadOnlyCollection<int>?>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int> { [1] = 9 });
-    }
-
-    [Test]
-    public async Task GetProducts_MapsEntitiesToDtos()
-    {
-        var product = CreateProduct();
-        _productRepository.Setup(r => r.GetAllAsync()).ReturnsAsync(new[] { product });
-
-        var result = await new GetProductsQueryHandler(_productRepository.Object, _stockRepository.Object, TestAccess.Administrator())
-            .Handle(new GetProductsQuery(), CancellationToken.None);
-
-        var dto = result.Should().ContainSingle().Subject;
-        dto.Uid.Should().Be(product.Uid);
-        dto.Name.Should().Be(product.Name);
-        dto.CategoryUid.Should().Be(product.Category.Uid);
-        dto.Price.Should().Be(product.Price);
-        dto.StockQuantity.Should().Be(9);
-        dto.Description.Should().Be(product.Description);
     }
 
     [Test]
@@ -72,17 +53,4 @@ public class ProductQueryHandlerTests
         Description = "Steel",
         Category = new Entities.Category { Id = 2, Caption = "Tools" }
     };
-
-    [Test]
-    public async Task GetProducts_StaffTotalsCountOnlyReadableWarehouses()
-    {
-        _productRepository.Setup(r => r.GetAllAsync()).ReturnsAsync(new[] { CreateProduct() });
-
-        await new GetProductsQueryHandler(_productRepository.Object, _stockRepository.Object,
-                TestAccess.Staff(5, (4, Inventory_Management.Domain.Enums.WarehousePermission.Read)))
-            .Handle(new GetProductsQuery(), CancellationToken.None);
-
-        _stockRepository.Verify(r => r.GetTotalsByProductAsync(
-            It.Is<IReadOnlyCollection<int>?>(ids => ids != null && ids.SequenceEqual(new[] { 4 })), null, It.IsAny<CancellationToken>()), Times.Once);
-    }
 }

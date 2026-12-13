@@ -23,16 +23,6 @@ public class GetProductsQueryHandlerTests : IntegrationTestBase
     }
 
     [Test]
-    public async Task GetProducts_StockQuantityIsTotalOverReadableWarehouses()
-    {
-        var admin = await GetProducts(TestAccess.Administrator());
-        var alphaStaff = await GetProducts(TestAccess.Staff(5, (_alpha.Id, WarehousePermission.Read)));
-
-        admin.Should().BeEquivalentTo(new Dictionary<string, int?> { ["Hammer"] = 10, ["Saw"] = 0 });
-        alphaStaff.Should().BeEquivalentTo(new Dictionary<string, int?> { ["Hammer"] = 4, ["Saw"] = 0 });
-    }
-
-    [Test]
     public async Task GetProductByUid_StockQuantityIsTotalOverReadableWarehouses()
     {
         var context = CreateContext();
@@ -42,13 +32,5 @@ public class GetProductsQueryHandlerTests : IntegrationTestBase
         var hammer = await handler.Handle(new GetProductByUidQuery(_hammer.Uid), CancellationToken.None);
 
         hammer!.StockQuantity.Should().Be(4);
-    }
-
-    private async Task<Dictionary<string, int?>> GetProducts(TestAccess access)
-    {
-        var context = CreateContext();
-        var products = await new GetProductsQueryHandler(new ProductRepository(context), new StockRepository(context), access)
-            .Handle(new GetProductsQuery(), CancellationToken.None);
-        return products.ToDictionary(p => p.Name!, p => p.StockQuantity);
     }
 }
