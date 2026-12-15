@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.WarehouseStock.Commands;
 using Microsoft.Extensions.DependencyInjection.WarehouseStock.Queries;
 using Microsoft.Extensions.DependencyInjection.WarehouseStock.Queries.GetCollection;
 using Microsoft.Extensions.DependencyInjection.WarehouseStock.Queries.GetMovements;
+using Microsoft.Extensions.DependencyInjection.WarehouseStock.Queries.GetSummary;
 using Swashbuckle.AspNetCore.Annotations;
 
 
@@ -47,10 +48,22 @@ public class StocksController : ControllerBase
         return Ok(result);
     }
     
-    // GET /api/stocks/movements?productUid=...
+    // GET /api/stocks/summary?warehouseUid=...
+    [HttpGet("summary")]
+    [SwaggerOperation(Summary = "Stock quantity and value per warehouse",
+        Description = "One row per warehouse the caller can read (or only the filtered one), ordered by name; a warehouse without stock shows 0. Value is quantity times the product's current price.")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<List<WarehouseStockSummaryDTO>>> GetSummary([FromQuery] GetStockSummaryQuery query)
+    {
+        var result = await _mediator.Send(query);
+        return Ok(result);
+    }
+
+    // GET /api/stocks/movements?productUid=...  or  ?sort=newest (every product)
     [HttpGet("movements")]
-    [SwaggerOperation(Summary = "Get a product's stock movements (item card)",
-        Description = "One product's movements, oldest first, with a running balance. Without a warehouse it covers every warehouse the caller can read. 'from' is inclusive and 'to' exclusive; the result carries the balance just before each. A type filter hides rows but the running balance still counts them.")]
+    [SwaggerOperation(Summary = "Get stock movements (item card, or every product's latest)",
+        Description = "With a product: that product's movements with a running balance (the item card). Without one: every product's movements, and the balances (opening, closing, running) and productUid/productName are null. 'sort' is oldest (default) or newest. Without a warehouse it covers every warehouse the caller can read. 'from' is inclusive and 'to' exclusive; the result carries the balance just before each. A type filter hides rows but the running balance still counts them.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

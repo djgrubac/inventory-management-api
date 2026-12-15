@@ -411,6 +411,9 @@ namespace Inventory_Management.Infrastructure.Migrations
 
                     b.HasIndex("WarehouseId");
 
+                    b.HasIndex("OccurredAt", "Id")
+                        .IsDescending();
+
                     b.HasIndex("ProductId", "OccurredAt");
 
                     b.HasIndex("ProductId", "WarehouseId", "Sequence")
