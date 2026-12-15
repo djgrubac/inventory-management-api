@@ -210,6 +210,83 @@ public class GetStockMovementsQueryHandlerTests : IntegrationTestBase
         (second.PageNumber, second.PageSize, second.TotalCount, second.TotalPages).Should().Be((2, 25, 30, 2));
     }
 
+    // The dashboard feed: no product, newest first, no balances.
+    [Test]
+    public async Task WithoutProduct_ReturnsEveryProduct_NewestFirst_WithNullBalances()
+    {
+        await SeedSawAsync();
+
+        var result = await Handle(new GetStockMovementsQuery { Sort = StockMovementSort.Newest });
+
+        result.Movements.Select(m => (m.Product.Name, m.OccurredAt)).Should().Equal(
+            ("Saw", At(6)), ("Hammer", At(5)), ("Hammer", At(4)), ("Hammer", At(3)), ("Hammer", At(2)), ("Hammer", At(1)));
+        result.Movements.Should().OnlyContain(m => m.RunningBalance == null);
+        result.ProductUid.Should().BeNull();
+        result.ProductName.Should().BeNull();
+        result.OpeningBalance.Should().BeNull();
+        result.ClosingBalance.Should().BeNull();
+        result.TotalCount.Should().Be(6);
+    }
+
+    [Test]
+    public async Task WithoutProduct_WarehouseFilter_ReturnsOnlyThatWarehouse()
+    {
+        await SeedSawAsync();
+
+        var result = await Handle(new GetStockMovementsQuery { WarehouseUid = _alpha.Uid, Sort = StockMovementSort.Newest });
+
+        result.Movements.Select(m => (m.Warehouse.Name, m.OccurredAt)).Should().Equal(
+            ("Alpha", At(5)), ("Alpha", At(3)), ("Alpha", At(1)));
+    }
+
+    [Test]
+    public async Task WithoutProduct_StaffSeesOnlyReadableWarehouses()
+    {
+        await SeedSawAsync();
+        var staff = TestAccess.Staff(5, (_alpha.Id, WarehousePermission.Read));
+
+        var result = await Handle(new GetStockMovementsQuery { Sort = StockMovementSort.Newest }, staff);
+
+        result.Movements.Should().OnlyContain(m => m.Warehouse.Name == "Alpha");
+        result.TotalCount.Should().Be(3);
+    }
+
+    [Test]
+    public async Task WithoutProduct_PageSizeLimitsRows()
+    {
+        await SeedSawAsync();
+
+        var result = await Handle(new GetStockMovementsQuery { Sort = StockMovementSort.Newest, PageSize = 2 });
+
+        result.Movements.Select(m => m.OccurredAt).Should().Equal(At(6), At(5));
+        result.TotalCount.Should().Be(6);
+    }
+
+    [Test]
+    public async Task WithProduct_Newest_KeepsRunningBalances()
+    {
+        var result = await Handle(new GetStockMovementsQuery { ProductUid = _hammer.Uid, Sort = StockMovementSort.Newest });
+
+        result.Movements.Select(m => (m.OccurredAt, m.RunningBalance)).Should().Equal(
+            (At(5), 10), (At(4), 11), (At(3), 13), (At(2), 17), (At(1), 10));
+        result.OpeningBalance.Should().Be(0);
+        result.ClosingBalance.Should().Be(10);
+    }
+
+    [Test]
+    public async Task Rows_CarryTheirProduct()
+    {
+        var result = await Handle(new GetStockMovementsQuery { ProductUid = _hammer.Uid });
+
+        result.Movements.Should().OnlyContain(m => m.Product.Uid == _hammer.Uid && m.Product.Name == "Hammer");
+    }
+
+    private async Task SeedSawAsync()
+    {
+        var saw = TestData.Product(_tools, "Saw");
+        await SeedAsync(TestData.Movement(saw, _beta, 1, 3, StockMovementType.Receipt, 3, At(6)));
+    }
+
     private Task<GetStockMovementsResult> Handle(GetStockMovementsQuery query, TestAccess? access = null)
     {
         var context = CreateContext();

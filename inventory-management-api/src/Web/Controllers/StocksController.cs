@@ -60,10 +60,10 @@ public class StocksController : ControllerBase
         return Ok(result);
     }
 
-    // GET /api/stocks/movements?productUid=...
+    // GET /api/stocks/movements?productUid=...  or  ?sort=newest (every product)
     [HttpGet("movements")]
-    [SwaggerOperation(Summary = "Get a product's stock movements (item card)",
-        Description = "One product's movements, oldest first, with a running balance. Without a warehouse it covers every warehouse the caller can read. 'from' is inclusive and 'to' exclusive; the result carries the balance just before each. A type filter hides rows but the running balance still counts them.")]
+    [SwaggerOperation(Summary = "Get stock movements (item card, or every product's latest)",
+        Description = "With a product: that product's movements with a running balance (the item card). Without one: every product's movements, and the balances (opening, closing, running) and productUid/productName are null. 'sort' is oldest (default) or newest. Without a warehouse it covers every warehouse the caller can read. 'from' is inclusive and 'to' exclusive; the result carries the balance just before each. A type filter hides rows but the running balance still counts them.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

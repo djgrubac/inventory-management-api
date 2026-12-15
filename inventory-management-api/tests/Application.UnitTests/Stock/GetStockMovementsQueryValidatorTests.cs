@@ -16,11 +16,19 @@ public class GetStockMovementsQueryValidatorTests
         new GetStockMovementsQuery().PageSize.Should().Be(25);
     }
 
+    // Without a product the endpoint lists every product's movements (the dashboard feed).
     [Test]
-    public void EmptyProductUid_HasError()
+    public void NoProductUid_IsValid()
     {
         new GetStockMovementsQueryValidator().TestValidate(new GetStockMovementsQuery())
-            .ShouldHaveValidationErrorFor(q => q.ProductUid);
+            .ShouldNotHaveAnyValidationErrors();
+    }
+
+    [Test]
+    public void UnknownSort_HasError()
+    {
+        new GetStockMovementsQueryValidator().TestValidate(new GetStockMovementsQuery { Sort = (StockMovementSort)9 })
+            .ShouldHaveValidationErrorFor(q => q.Sort);
     }
 
     [TestCase(0)]

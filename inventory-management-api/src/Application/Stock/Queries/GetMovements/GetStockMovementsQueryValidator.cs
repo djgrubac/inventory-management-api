@@ -6,8 +6,8 @@ public class GetStockMovementsQueryValidator : AbstractValidator<GetStockMovemen
 {
     public GetStockMovementsQueryValidator()
     {
-        RuleFor(x => x.ProductUid)
-            .NotEmpty();
+        RuleFor(x => x.Sort)
+            .IsInEnum();
 
         RuleFor(x => x.PageNumber)
             .GreaterThanOrEqualTo(1);
