@@ -80,7 +80,7 @@ Integration tests (`tests/Application.IntegrationTests`):
     - Low stock (≤ 10, all warehouses) → `/products?lowStock=1`
     - Open orders, one card with three figures (incoming / outgoing / transfers), each → `/orders?type=…&status=2&warehouse=…`
     - Total products left the dashboard.
-  - Value by warehouse: ranked horizontal bars (`@mui/x-charts`), largest first, one colour, value at each bar end and full value + units in the tooltip; a bar → `/stock?warehouse=…`. A pie was rejected: 7+ warehouses with close values. Hidden when one warehouse is selected (a one-bar chart says nothing; the Stock value card covers it).
+  - Stock value by warehouse: ranked horizontal bars (`@mui/x-charts`), largest first, one colour, value at each bar end and full value + units in the tooltip; a bar → `/stock?warehouse=…`. A pie was rejected: 7+ warehouses with close values. Hidden when one warehouse is selected (a one-bar chart says nothing; the Stock value card covers it).
   - Latest movements: a compact feed of the 5 newest (in/out arrow, product, warehouse · type · time ago, signed quantity); a row → the item card for that product and warehouse; no "View all" (no global movements page). A daily in/out chart was considered and dropped: it needs a new API action.
   - Recent orders (stand-in for documents), 5 rows → `/orders/:uid`, "View all" to `/orders?warehouse=…`.
   - With one warehouse selected, Recent orders sits beside the feed, and both drop their now-redundant warehouse column.
