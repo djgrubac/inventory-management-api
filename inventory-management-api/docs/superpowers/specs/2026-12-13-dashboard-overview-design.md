@@ -74,16 +74,20 @@ Integration tests (`tests/Application.IntegrationTests`):
 ## Web
 
 - `InventoryDataContext`: `fetchStockSummary(warehouseUid?)`; the movements fetch takes optional `productUid` and `sort`; movement types allow the new nulls and `product`.
-- `Dashboard`: warehouse filter with "All warehouses", kept in the URL as `?warehouse=`. Each widget loads its own data and links on:
-  - Total products → `/products`; Low stock (≤ 10, all warehouses) → `/products?lowStock=1`
-  - Open orders (incoming / outgoing / transfer) → `/orders?type=…&status=2&warehouse=…`
-  - Stock per warehouse (quantity, value at current price) → row to `/stock?warehouse=…`
-  - Recent orders (stand-in for documents) → rows to `/orders/:uid`, "View all" to `/orders?warehouse=…`
-  - Latest movements → rows to the item card for that product and warehouse; no "View all" (no global movements page)
+- `Dashboard`: warehouse filter with "All warehouses", kept in the URL as `?warehouse=`. Each widget loads its own data and links on. Layout revised after the first build looked overwhelming (five equal cards, three dense tables):
+  - Top row, three cards:
+    - Stock value (sum of the stock summary, caption "units · at current price") → `/stock?warehouse=…`
+    - Low stock (≤ 10, all warehouses) → `/products?lowStock=1`
+    - Open orders, one card with three figures (incoming / outgoing / transfers), each → `/orders?type=…&status=2&warehouse=…`
+    - Total products left the dashboard.
+  - Value by warehouse: ranked horizontal bars (`@mui/x-charts`), largest first, one colour, value at each bar end and full value + units in the tooltip; a bar → `/stock?warehouse=…`. A pie was rejected: 7+ warehouses with close values. Hidden when one warehouse is selected (a one-bar chart says nothing; the Stock value card covers it).
+  - Latest movements: a compact feed of the 5 newest (in/out arrow, product, warehouse · type · time ago, signed quantity); a row → the item card for that product and warehouse; no "View all" (no global movements page). A daily in/out chart was considered and dropped: it needs a new API action.
+  - Recent orders (stand-in for documents), 5 rows → `/orders/:uid`, "View all" to `/orders?warehouse=…`.
+  - With one warehouse selected, Recent orders sits beside the feed, and both drop their now-redundant warehouse column.
 - Deep links on list pages:
   - Orders: read/write `?status=`; "All warehouses" instead of falling back to the first warehouse
-  - Stock: warehouse, category and product filters in the URL
-  - Products: search, category and `lowStock=1` (→ `maxStockQuantity=10`) in the URL
+  - Stock: warehouse and category filters in the URL; the product filter stays local
+  - Products: category and `lowStock=1` (→ `maxStockQuantity=10`) in the URL; search stays local
 
 ## Non-goals
 
