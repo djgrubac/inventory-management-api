@@ -124,6 +124,8 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             entity.HasIndex(m => new { m.ProductId, m.WarehouseId, m.Sequence }).IsUnique();
             // The item card reads one product's movements in time order.
             entity.HasIndex(m => new { m.ProductId, m.OccurredAt });
+            // The dashboard reads the newest movements across every product (GetStockMovementsQueryHandler).
+            entity.HasIndex(m => new { m.OccurredAt, m.Id }).IsDescending();
 
             // Movements are history: they're never deleted, so nothing they point to can be deleted either.
             entity.HasOne(m => m.Product).WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Restrict);
